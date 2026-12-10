@@ -18,7 +18,7 @@ signal was_reset
 ## current speed (sideways acceleration in m/s^2), so steering never asks for
 ## more than the grip and a given drag means the same amount of turn at any
 ## speed. Lower = wider turns and gentler steering at speed.
-@export var max_lateral_accel := 20.0
+@export var max_lateral_accel := 25.0
 ## Tightest turn (m) at low speed, before max_lateral_accel takes over.
 @export var min_turn_radius := 4.0
 ## How fast the wheels turn toward the target angle (radians per second).
