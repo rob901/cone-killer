@@ -6,17 +6,20 @@ extends Node3D
 ## through. All cones are light rigid bodies that get knocked away; hits are
 ## penalised by race.gd via the "obstacle" group.
 ##
-## The route zigzags across the lot. Each standing cone is a gate that must be
-## passed, in order, on its open side. race.gd asks is_off_course() (car centre
-## outside the lot) and gate_result() each physics step.
+## The layout is random: CourseGenerator makes a route from a seed (the same
+## seed always gives the same course), and build() turns it into cones, gates
+## and a driving line, then checks it with validate() (trying the next seed if
+## anything is wrong). Each standing cone is a gate that must be passed, in
+## order, on its open side. race.gd asks is_off_course() (car centre outside
+## the lot) and gate_result() each physics step.
 ##
 ## Coordinates: Vector2(x, z) on the ground. The car starts at (0, 0) heading
 ## +Z. The layout is built in _build_layout(), in driving order.
 
 signal finish_crossed(body: Node3D)
 
-## Key for this course's saved best time.
-@export var course_id := "course_2"
+## Which random course to build; 0 = pick a random seed when the scene loads.
+@export var course_seed := 0
 @export var pointers_per_element := 4
 @export var pointer_spacing := 1.5
 ## Pointer cones count as hits too (autocross rule: any cone hit costs time).
@@ -24,8 +27,8 @@ signal finish_crossed(body: Node3D)
 @export var cone_mass := 1.5
 ## 1.0 = half real-cone size, matching the half-scale car.
 @export var cone_scale := 1.4
-## The paved lot: x, z of its corner, then width (x) and length (z).
-@export var lot := Rect2(-65, -20, 130, 640)
+## Width of the paved lot; its length is sized to each course.
+@export var lot_width := 130.0
 ## Radius of the driving line through each corner of the zigzag.
 @export var corner_radius := 25.0
 ## A car whose centre crosses a gate line more than this far on the closed
@@ -35,15 +38,16 @@ signal finish_crossed(body: Node3D)
 ## lot, not at this gate).
 @export var gate_reach := 15.0
 
-## Corners of the route, in driving order: start, zigzag apexes, finish.
-## Legs stay within ~30° of straight ahead, so no corner turns more than ~60°
-## and the next section stays near the middle of the (portrait) screen.
-const ROUTE := [
-	Vector2(0, 0), Vector2(0, 30), Vector2(35, 130), Vector2(-35, 250),
-	Vector2(35, 370), Vector2(-35, 490), Vector2(0, 560), Vector2(0, 600),
-]
-## Which straight legs (index into ROUTE, leg i runs ROUTE[i] -> ROUTE[i+1]) get a slalom.
-const SLALOM_LEGS := [2, 4]
+## Gap between slalom cones along a leg.
+@export var slalom_gap := 24.0
+
+## Key for this course's saved best time (one per seed).
+var course_id := ""
+## The paved lot: x, z of its corner, then width (x) and length (z).
+var lot := Rect2()
+## Route corners and per-leg element choices from CourseGenerator.
+var route: Array[Vector2] = []
+var legs: Array[Dictionary] = []
 
 ## Ideal driving line through the course, in driving order. Used by the
 ## headless test's autopilot (and later possibly a ghost car).
@@ -63,8 +67,77 @@ var _physics_mat := PhysicsMaterial.new()
 
 func _ready() -> void:
 	_physics_mat.bounce = 0.2
-	_add_ground_and_lot()
-	_build_layout()
+	if course_seed == 0:
+		course_seed = randi_range(1, 99999)
+	build(course_seed)
+
+
+## Builds the course for `seed`. If the layout fails validate(), tries the
+## next seeds; course_seed ends up as the seed actually used.
+func build(seed: int) -> void:
+	for attempt in 20:
+		var s := seed + attempt
+		_clear()
+		var layout := CourseGenerator.new().generate(s)
+		route = layout.route
+		legs = layout.legs
+		var finish_z: float = route[route.size() - 1].y
+		lot = Rect2(-lot_width / 2.0, -20.0, lot_width, finish_z + 60.0)
+		_add_ground_and_lot()
+		_build_layout()
+		var problems := validate()
+		if problems.is_empty():
+			course_seed = s
+			course_id = "seed_%d" % s
+			return
+		push_warning("Course seed %d rejected: %s" % [s, ", ".join(problems)])
+	push_error("No valid course found near seed %d" % seed)
+
+
+## Checks the built course; returns a list of problems (empty = good).
+func validate() -> Array[String]:
+	var problems: Array[String] = []
+	var inner := lot.grow(-5.0)
+	for c in _cone_starts:
+		var p := Vector2(c.origin.x, c.origin.z)
+		if not inner.has_point(p):
+			problems.append("cone near lot edge")
+			break
+		for i in racing_line.size() - 1:
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, racing_line[i], racing_line[i + 1])) < 0.9:
+				problems.append("cone on the driving line")
+				break
+	for p in racing_line:
+		if not lot.grow(-10.0).has_point(p):
+			problems.append("driving line near lot edge")
+			break
+	# Walk the driving line: every gate crossed in order, none on the wrong side.
+	var next := 0
+	for i in racing_line.size() - 1:
+		for k in 20:
+			if next >= gates.size():
+				break
+			var a := racing_line[i].lerp(racing_line[i + 1], k / 20.0)
+			var b := racing_line[i].lerp(racing_line[i + 1], (k + 1) / 20.0)
+			var r := gate_result(next, a, b)
+			if r == 1:
+				next += 1
+			elif r == -1:
+				problems.append("driving line goes the wrong side of gate %d" % next)
+	if next < gates.size():
+		problems.append("driving line misses gate %d" % next)
+	return problems
+
+
+## Removes everything built for the previous course.
+func _clear() -> void:
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	racing_line.clear()
+	gates.clear()
+	_cones.clear()
+	_cone_starts.clear()
 
 
 func is_off_course(p: Vector2) -> bool:
@@ -77,7 +150,10 @@ func gate_result(i: int, from: Vector2, to: Vector2) -> int:
 	var g: Dictionary = gates[i]
 	var before: float = (from - g.cone).dot(g.travel)
 	var after: float = (to - g.cone).dot(g.travel)
-	if not (before < 0.0 and after >= 0.0):
+	# Crossed the gate line going forward. The 1 mm tolerance stops a point
+	# lying exactly on the line from slipping between two steps (Vector2 is
+	# single precision, so "exactly on" can round either way).
+	if before >= 0.001 or after < -0.001 or after <= before:
 		return 0
 	var side: float = (to - g.cone).dot(g.open)
 	if side >= -wrong_side_margin:
@@ -89,15 +165,22 @@ func gate_result(i: int, from: Vector2, to: Vector2) -> int:
 
 func _build_layout() -> void:
 	_add_line(Vector2(0, 1.5), 0, Color.WHITE)
-	_line_point(ROUTE[0])
-	var leg_start: Vector2 = ROUTE[0]
-	for i in range(1, ROUTE.size() - 1):
-		var f := _fillet(ROUTE[i - 1], ROUTE[i], ROUTE[i + 1], corner_radius)
-		_leg(leg_start, f.t1, i - 1 in SLALOM_LEGS)
+	_line_point(route[0])
+	var leg_start: Vector2 = route[0]
+	for i in range(1, route.size() - 1):
+		var d1 := (route[i] - route[i - 1]).normalized()
+		var d2 := (route[i + 1] - route[i]).normalized()
+		if absf(rad_to_deg(d1.angle_to(d2))) < 3.0:
+			# Practically straight on: no turn to mark.
+			_leg(leg_start, route[i], legs[i - 1])
+			leg_start = route[i]
+			continue
+		var f := _fillet(route[i - 1], route[i], route[i + 1], corner_radius)
+		_leg(leg_start, f.t1, legs[i - 1])
 		_turn(f.center, corner_radius, f.from_deg, f.to_deg)
 		leg_start = f.t2
-	var last: Vector2 = ROUTE[ROUTE.size() - 1]
-	_leg(leg_start, last, false)
+	var last: Vector2 = route[route.size() - 1]
+	_leg(leg_start, last, legs[legs.size() - 1])
 	_finish(last, rad_to_deg(atan2(last.x - leg_start.x, last.y - leg_start.y)))
 
 
@@ -116,13 +199,19 @@ func _fillet(prev: Vector2, apex: Vector2, next: Vector2, radius: float) -> Dict
 		"from_deg": from, "to_deg": from + rad_to_deg(turn)}
 
 
-## A straight leg from a to b, optionally with a 3-element slalom in the middle.
-func _leg(a: Vector2, b: Vector2, slalom: bool) -> void:
+## A straight leg from a to b with the element `spec` asks for, centred on
+## the leg. Element types are matched here; add new types as new branches.
+func _leg(a: Vector2, b: Vector2, spec: Dictionary) -> void:
 	var length := a.distance_to(b)
-	if slalom and length > 50.0:
-		var d := (b - a) / length
-		var gap := 24.0
-		_slalom(a + d * (length / 2.0 - gap), rad_to_deg(atan2(d.x, d.y)), 3, gap)
+	var d := (b - a) / length
+	match spec.get("type", ""):
+		"slalom":
+			# Fit as many of the requested cones as the leg has room for,
+			# keeping 15 m clear at each end for the corners.
+			var count := mini(spec.count, int((length - 30.0) / slalom_gap) + 1)
+			if count >= 2:
+				var span := slalom_gap * (count - 1)
+				_slalom(a + d * (length - span) / 2.0, rad_to_deg(atan2(d.x, d.y)), count, slalom_gap)
 	_line_point(b)
 
 
@@ -150,10 +239,13 @@ func _slalom(first: Vector2, heading: float, count: int, gap: float) -> void:
 
 ## A constant-radius turn of the driving line around `center`, from angle
 ## `from_deg` to `to_deg` (0 = +X, 90 = +Z). Elements sit 3 m inside the
-## line, about every 30° (at least three per turn), opening outward.
+## line, about every 20° (at least three per turn; none for turns under 15°),
+## opening outward.
 func _turn(center: Vector2, radius: float, from_deg: float, to_deg: float) -> void:
 	var sweep := 1.0 if to_deg > from_deg else -1.0
-	var steps := maxi(2, roundi(absf(to_deg - from_deg) / 30.0))
+	var steps := maxi(2, roundi(absf(to_deg - from_deg) / 20.0))
+	if absf(to_deg - from_deg) < 15.0:
+		steps = -1  # too gentle to need cones
 	for i in steps + 1:
 		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / steps))
 		var radial := Vector2(cos(a), sin(a))

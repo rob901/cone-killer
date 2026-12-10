@@ -21,6 +21,8 @@ extends CanvasLayer
 @onready var _result_total: Label = $Results/VBox/Total
 @onready var _result_best: Label = $Results/VBox/Best
 @onready var _restart_button: Button = $Results/VBox/RestartButton
+@onready var _new_course_button: Button = $Results/VBox/NewCourseButton
+@onready var _course_label: Label = $CourseLabel
 @onready var _help_button: Button = $HelpButton
 @onready var _tips: Control = $Tips
 
@@ -29,6 +31,7 @@ func _ready() -> void:
 	_go_button.pressed.connect(_race.start)
 	_reset_button.pressed.connect(_race.restart)
 	_restart_button.pressed.connect(_race.restart)
+	_new_course_button.pressed.connect(func() -> void: _race.new_course())
 	_help_button.pressed.connect(_tips.show)
 	$Tips/VBox/OkButton.pressed.connect(_tips.hide)
 	_race.state_changed.connect(_on_state_changed)
@@ -59,6 +62,7 @@ func _on_state_changed(state: int) -> void:
 		_countdown.hide()
 	if state == _race.State.READY:
 		_hits_label.text = ""
+		_course_label.text = "Course #%d" % _race.course.course_seed
 		var best: float = _race.best_time()
 		_best_label.text = "Best  %.2f" % best if best < INF else ""
 

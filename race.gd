@@ -103,6 +103,12 @@ func _judge_launch() -> String:
 	return "bogged"
 
 
+## Generates a different random course (or the given seed) and resets the run.
+func new_course(seed := 0) -> void:
+	course.build(seed if seed > 0 else randi_range(1, 99999))
+	restart()
+
+
 func restart() -> void:
 	_run_id += 1  # cancels a countdown in progress
 	car.reset_to_start()

@@ -22,12 +22,12 @@ var _v1 := 0.0
 var _checked_coast := false
 var _cones: Array[RigidBody3D] = []
 var _cone_starts: Array[Vector3] = []
-var _wp := 1
-var _max_off := 0.0
+var _pilot := Autopilot.new()
 
 
 func _initialize() -> void:
 	var main: Node = load("res://main.tscn").instantiate()
+	main.get_node("Course").course_seed = 1  # a fixed course, so results repeat
 	root.add_child(main)
 	_race = main.get_node("Race")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_save.cfg"))
@@ -82,7 +82,7 @@ func _process(delta: float) -> bool:
 				_race.start()
 			_autopilot()
 			if _result:
-				print("AUTOPILOT: %s (expect FINISHED, hits 0); max distance from racing line %.1f m" % [_result, _max_off])
+				print("AUTOPILOT: %s (expect FINISHED, hits 0); max distance from racing line %.1f m" % [_result, _pilot.max_off])
 				print("BEST: new best=%s, saved best=%.2f (expect true, same as total)" % [_race.last_was_best, _race.best_time()])
 				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_save.cfg"))
 				return true
@@ -101,39 +101,8 @@ func _next_phase() -> void:
 	_phase_start = _t
 
 
-## Pure pursuit: aim at the point a short distance further along the racing
-## line from the car's closest point; ease off the throttle in sharp turns.
 func _autopilot() -> void:
-	var line: PackedVector2Array = _course.racing_line
-	var pos := Vector2(_car.global_position.x, _car.global_position.z)
-	var best := INF
-	for k in range(_wp, mini(_wp + 4, line.size())):
-		var d := pos.distance_to(Geometry2D.get_closest_point_to_segment(pos, line[k - 1], line[k]))
-		if d < best:
-			best = d
-			_wp = k
-	_max_off = maxf(_max_off, best)
-	var speed: float = _car.forward_speed()
-	var target := _point_along(line, pos, 3.0 + speed * 0.3)
-	var fwd := _car.global_basis.z
-	var to := Vector3(target.x - pos.x, 0, target.y - pos.y)
-	var angle := Vector3(fwd.x, 0, fwd.z).signed_angle_to(to, Vector3.UP)
-	# Positive angle = target toward +X of heading = screen-left = negative input.
-	_car.override_steer = clampf(-angle * 3.0, -1.0, 1.0)
-	_car.override_throttle = speed < (18.0 if absf(angle) < 0.15 else 11.0)
-
-
-func _point_along(line: PackedVector2Array, pos: Vector2, dist: float) -> Vector2:
-	var p := Geometry2D.get_closest_point_to_segment(pos, line[_wp - 1], line[_wp])
-	var k := _wp
-	while k < line.size():
-		var leg := p.distance_to(line[k])
-		if leg >= dist:
-			return p + (line[k] - p) / leg * dist
-		dist -= leg
-		p = line[k]
-		k += 1
-	return line[line.size() - 1]
+	_pilot.drive(_car, _course.racing_line)
 
 
 func _max_cone_moved() -> float:
@@ -186,7 +155,7 @@ func _check_layout() -> void:
 	for p in line:
 		xs.append(p.x)
 	# Sharpest corner and widest leg angle off straight ahead (+Z).
-	var route: Array = _course.ROUTE
+	var route: Array = _course.route
 	var max_turn := 0.0
 	var max_off_axis := 0.0
 	for i in route.size() - 1:
@@ -197,6 +166,7 @@ func _check_layout() -> void:
 	print("LAYOUT: sharpest corner %.0f°, legs at most %.0f° off straight ahead" % [max_turn, max_off_axis])
 	print("LAYOUT: %d cones, %d gates; line %.0f m, swings x %.0f..%.0f; parts 60+ m apart along the route are >= %.1f m apart; cone nearest line %.2f m (need > 0.9)" % [
 		_cones.size(), _course.gates.size(), length, xs.min(), xs.max(), closest_other, min_clear])
+	print("LAYOUT: course #%d, validate() problems: %s" % [_course.course_seed, _course.validate()])
 	print("LAYOUT: line >= %.1f m from lot edge, cones >= %.1f m; racing line passes %d/%d gates in order, %d wrong side (expect all, 0)" % [
 		line_margin, cone_margin, next, _course.gates.size(), wrong])
 

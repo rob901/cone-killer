@@ -80,6 +80,15 @@ theme_override_font_sizes/font_size = 36
 text = "FPS: --"
 script = ExtResource("5_fps")
 
+[node name="CourseLabel" type="Label" parent="HUD"]
+offset_left = 40.0
+offset_top = 150.0
+offset_right = 360.0
+offset_bottom = 200.0
+theme_override_colors/font_color = Color(1, 1, 1, 0.75)
+theme_override_font_sizes/font_size = 32
+text = "Course #0"
+
 [node name="TimerLabel" type="Label" parent="HUD"]
 anchor_left = 0.5
 anchor_right = 0.5
@@ -204,9 +213,9 @@ anchor_top = 0.45
 anchor_right = 0.5
 anchor_bottom = 0.45
 offset_left = -420.0
-offset_top = -420.0
+offset_top = -470.0
 offset_right = 420.0
-offset_bottom = 420.0
+offset_bottom = 470.0
 theme_override_styles/panel = SubResource("Style_results")
 
 [node name="VBox" type="VBoxContainer" parent="HUD/Results"]
@@ -242,9 +251,14 @@ text = "Best  0.00"
 horizontal_alignment = 1
 
 [node name="RestartButton" type="Button" parent="HUD/Results/VBox"]
-custom_minimum_size = Vector2(0, 140)
-theme_override_font_sizes/font_size = 64
+custom_minimum_size = Vector2(0, 130)
+theme_override_font_sizes/font_size = 60
 text = "Restart"
+
+[node name="NewCourseButton" type="Button" parent="HUD/Results/VBox"]
+custom_minimum_size = Vector2(0, 110)
+theme_override_font_sizes/font_size = 48
+text = "New course"
 
 [node name="HelpButton" type="Button" parent="HUD"]
 anchor_left = 0.5
@@ -252,9 +266,9 @@ anchor_top = 0.45
 anchor_right = 0.5
 anchor_bottom = 0.45
 offset_left = 310.0
-offset_top = -405.0
+offset_top = -455.0
 offset_right = 405.0
-offset_bottom = -310.0
+offset_bottom = -360.0
 theme_override_font_sizes/font_size = 52
 text = "?"
 

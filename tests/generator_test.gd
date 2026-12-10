@@ -1,0 +1,99 @@
+extends SceneTree
+## Random course generator:
+##   godot --headless --fixed-fps 60 --script res://tests/generator_test.gd
+## A) Builds courses for seeds 1..LAYOUTS and checks each one (validate(),
+##    sharpest corner, length), and that the same seed gives the same course.
+## B) Drives DRIVES of them with the autopilot: each should finish, 0 hits.
+
+const LAYOUTS := 300
+const DRIVES := 12
+
+var _course: Node3D
+var _race: Node
+var _car: VehicleBody3D
+var _pilot := Autopilot.new()
+var _drive_seeds: Array[int] = []
+var _drive_i := -1
+var _result := ""
+var _t0 := 0.0
+var _t := 0.0
+var _drive_fails := 0
+var _times: Array[float] = []
+
+
+func _initialize() -> void:
+	var main: Node = load("res://main.tscn").instantiate()
+	main.get_node("Course").course_seed = 1
+	root.add_child(main)
+	_course = main.get_node("Course")
+	_race = main.get_node("Race")
+	_race.save = SaveData.new("user://test_save.cfg")
+	_car = main.get_node("Car")
+	_race.finished.connect(func(time, hits, _total):
+		_result = "finished %.1f s, %d hits" % [time, hits]
+		if hits > 0:
+			_drive_fails += 1
+		_times.append(time))
+	_race.did_not_finish.connect(func(_time, _hits, reason):
+		_result = "DNF " + reason
+		_drive_fails += 1)
+	_check_layouts()
+
+
+func _check_layouts() -> void:
+	var used := {}
+	var retries := 0
+	var lengths: Array[float] = []
+	var cones: Array[int] = []
+	var sharpest := 0.0
+	for seed in range(1, LAYOUTS + 1):
+		_course.build(seed)
+		if _course.course_seed != seed:
+			retries += 1
+		used[_course.course_seed] = true
+		var problems: Array[String] = _course.validate()
+		if not problems.is_empty():
+			print("LAYOUT FAIL seed %d: %s" % [seed, problems])
+		var line: PackedVector2Array = _course.racing_line
+		var length := 0.0
+		for i in line.size() - 1:
+			length += line[i].distance_to(line[i + 1])
+		lengths.append(length)
+		cones.append(_course._cones.size())
+		var r: Array[Vector2] = _course.route
+		for i in range(1, r.size() - 1):
+			sharpest = maxf(sharpest, absf(rad_to_deg((r[i] - r[i - 1]).angle_to(r[i + 1] - r[i]))))
+		if seed <= DRIVES:
+			_drive_seeds.append(_course.course_seed)
+	# Same seed, same course.
+	_course.build(42)
+	var a: PackedVector2Array = _course.racing_line.duplicate()
+	_course.build(42)
+	var same: bool = a == _course.racing_line
+	print("LAYOUTS: %d seeds built, %d needed a retry; length %.0f-%.0f m; %d-%d cones; sharpest corner %.0f°; same seed -> same course: %s" % [
+		LAYOUTS, retries, lengths.min(), lengths.max(), cones.min(), cones.max(), sharpest, same])
+
+
+func _physics_process(delta: float) -> bool:
+	_t += delta
+	if _drive_i == -1 or _result:
+		if _drive_i >= 0:
+			print("  course #%d: %s (max %.1f m off line)" % [_course.course_seed, _result, _pilot.max_off])
+		_drive_i += 1
+		if _drive_i >= _drive_seeds.size():
+			print("DRIVES: %d courses, %d failed (DNF or hits); times %.1f-%.1f s" % [
+				_drive_seeds.size(), _drive_fails, _times.min() if _times else 0.0, _times.max() if _times else 0.0])
+			print("GENERATOR TEST: %s" % ("PASS" if _drive_fails == 0 else "FAIL"))
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_save.cfg"))
+			return true
+		_race.new_course(_drive_seeds[_drive_i])
+		_pilot.reset()
+		_result = ""
+		_t0 = _t
+	if _race.state == _race.State.READY and _t - _t0 > 0.2:
+		_race.start()
+	_pilot.drive(_car, _course.racing_line)
+	if _t - _t0 > 150.0:
+		_result = "TIMEOUT"
+		_drive_fails += 1
+	return false

@@ -19,7 +19,7 @@ The project began as an idea based on the slingshot-and-upgrades loop of Tiny Ri
 - **Penalties.** Each cone hit adds 2 seconds, once per cone per run. A red +2s flashes on screen.
 - **Finish.** Crossing the finish line stops the timer and the car. A results panel shows time, hits and total, with a Restart button. Reset (right edge) restarts at any time.
 - **Did Not Finish (DNF).** The run stops immediately if the car leaves the paved lot (its centre crosses a white edge line), passes a standing cone on the wrong side (the side away from where its pointers aim), or reaches the finish having skipped a standing cone (standing cones must be passed in order). The results panel says "Offcourse" (plus "Wrong side of a cone" or "Missed a cone" when that was the cause), the time when the run stopped, "Hits N (DNF)" and "Total DNF".
-- **Course.** A wide open paved lot (130 × 640 m) with white edge lines, on placeholder green ground. The route zigzags across the lot, swinging about 65 m from side to side. Legs stay within 30° of straight ahead and no corner turns more than about 60°, so the next section stays near the middle of the portrait screen. Corners have a 25 m radius and at least three standing cones on the inside with pointers aimed outward; two of the diagonal runs have a slalom with cones 24 m apart. It never crosses itself. About 680 m; the test autopilot's clean run is 37.7 s.
+- **Course.** Random: a new course is generated each time the app launches, shown as "Course #N" (the seed; the same number always gives the same course). Restart replays it; "New course" on the results panel generates another. Each course is a zigzag across a wide open paved lot (130 m wide, length sized to the course) with white edge lines, on placeholder green ground. Legs stay within 30° of straight ahead, so no corner turns more than about 60° and the next section stays near the middle of the screen; the route always moves forward, so it never crosses itself. Corners (25 m radius) are marked by three or more standing cones on the inside with pointers aimed outward; most legs get a slalom of 2–4 cones, 24 m apart. Courses run about 500–900 m, roughly 35–45 s.
 - **Screen.** Portrait only. Timer, hit count and speed at the top; Reset on the right edge; the lower part of the screen is the steering and throttle zone.
 
 ## Engine: Godot 4
@@ -42,10 +42,10 @@ Godot 4 (currently 4.7.2) was chosen over Unity. It is free and small, and it st
 | Physics | Built | VehicleBody3D car (100 kg, top speed 22 m/s ≈ 80 km/h), raycast wheels plus a collider per tyre; cones are 1.5 kg rigid bodies |
 | Vehicle controller | Built | Hold to accelerate, drag to steer (full lock = a drag of 40% of the screen width), lift to coast (coast force = 0.5 × engine force). Less steering at top speed. Launch multiplier for the held press at GO. Brakes and boost to come |
 | Camera | Built | Smoothed chase camera from behind and above; physics interpolation for smooth motion on the 120 Hz screen |
-| Course | Built | Built in code (`course.gd`) from a list of route corners: each corner is rounded into a turn marked with cones; chosen legs get a slalom. Produces a gate per standing cone (passed in order) and an ideal driving line used by the test autopilot |
+| Course generator | Built | `course_generator.gd` makes a route and per-leg element choices from a seed; `course.gd` builds cones, gates (passed in order) and a driving line from it, then checks the result with `validate()` and tries the next seed if anything is wrong. Element types are chosen per leg (only "slalom" so far), so new types slot in later |
 | Run state | Built | Ready → countdown → running → finished or DNF → restart (`race.gd`). DNF on leaving the lot, passing a cone on the wrong side, or finishing with one skipped |
 | UI and HUD | Grey-box | Timer, hit count, +2s flash, speed, best, GO, Reset, results panel (finish or Offcourse) with a "?" tips popup. Real menus come in Phase 6 |
-| Best times and save data | Built | Best total per course saved on the phone (`save_data.gd`); shown on the HUD and results panel |
+| Best times and save data | Built | Best total per course number (seed) saved on the phone (`save_data.gd`); shown on the HUD and results panel |
 | Environment and art | Placeholder | Paved strip with edge lines and green placeholder ground in place; real surroundings in Phase 6 |
 | Audio and effects | Not started | Phase 6 |
 
@@ -96,7 +96,8 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 - Brakes and boost (a second finger, or a button on the side of the screen).
 - Stepped launch timing: each 0.1 s early or late of the perfect window steps the boost down 5% (25% → 20% → …) until it's a normal launch.
 - Burnout visuals for the launch: rear wheels spinning, tyre smoke (Phase 6).
-- More courses, and a way to choose between them.
+- More element types for the generator (for example gates, offsets, chicanes), and a density or difficulty setting.
+- Entering a course number to replay or share a specific course.
 - Camera tuning: higher and tilted further down to show more of the course ahead.
 - A ghost car replaying your best run (the course already produces a driving line).
 - More cars with different handling.
@@ -117,8 +118,9 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 - **Tools on the laptop:** Godot 4.7.2, OpenJDK 17 (Homebrew), the Android SDK from Android Studio. Use the Android SDK's `adb` (`~/Library/Android/sdk/platform-tools`).
 - **Live tuning:** use Remote Deploy in the Godot editor; changes made in the editor show up on the phone while the game runs. Save (Cmd+S) to keep them.
 - **Headless tests:**
-  - `godot --headless --fixed-fps 60 --script res://tests/drive_test.gd` checks the course layout (no crossings, cone clearance, everything on the lot, gates passable in order), acceleration and coasting, the three DNF rules, restart, the sharpest corner and widest leg angle, and a full autopilot run (clean run 37.7 s, 0 hits).
+  - `godot --headless --fixed-fps 60 --script res://tests/drive_test.gd` checks the course layout (no crossings, cone clearance, everything on the lot, gates passable in order), acceleration and coasting, the three DNF rules, restart, the sharpest corner and widest leg angle, and a full autopilot run on course #1 (clean run 38.9 s, 0 hits).
   - `godot --headless --fixed-fps 60 --script res://tests/tire_hit_test.gd` checks that a cone clipped only by a tyre counts as a hit.
+  - `godot --headless --fixed-fps 60 --script res://tests/generator_test.gd` builds 300 random courses and checks every one (valid layout, sharpest corner, same seed gives the same course), then drives 12 with the autopilot (all must finish with 0 hits).
   - `godot --headless --fixed-fps 60 --script res://tests/launch_test.gd` checks launch timing: burnout 0.75×, perfect 1.25×, bogged and after-GO normal, and lifting ends the effect.
   - `godot --headless --script res://tests/save_test.gd` checks best-time saving and reloading. Tests use their own save file and never touch real best times.
 - **Build for the phone:** `mkdir -p build`, then `godot --headless --export-debug "Android" build/cone-killer.apk`, then install it with `adb install -r`.
