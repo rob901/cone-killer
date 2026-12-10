@@ -73,14 +73,14 @@ Six build phases, each ending in a check on the test phone:
 | --- | --- | --- |
 | ~~1. Foundation~~ ✅ Done Dec 10 | Godot set up on laptop; spinning cube on the phone | One-click deploy works |
 | ~~2. Driving~~ ✅ Mostly done Dec 10 (revisit tuning later) | Car drives on a flat floor; touch steering, chase camera | Driving feels fun, at 60 fps |
-| **3. Timed course** (next) | Go button, 2..1 countdown, start and finish line, timer, +2 s per hit | One full timed run works, at 60 fps |
-| 4. First level | One oversized room; obstacles and ramps | 60 fps in the full room, even after 10+ minutes of play |
+| ~~3. Timed course~~ ✅ Done Dec 10 | Go button, 2..1 countdown, start and finish line, timer, +2 s per hit | One full timed run works, at 60 fps |
+| **4. First level** (next) | One oversized room; obstacles and ramps | 60 fps in the full room, even after 10+ minutes of play |
 | 5. Progression | Distance score and coins; upgrades and save data | Upgrades change runs, at 60 fps |
 | 6. Polish | Real models, sound, effects; menus and results screen | Ready to show people, at 60 fps with real art and effects |
 
-Work moves to the next phase only after its gate passes on the real phone. Phase 1 passed on Dec 10 (test phone at 120 fps, live sync from the editor working); Phase 2 mostly passed on Dec 10 (feels good; steering and speed to be retuned once there are real courses); Phase 3 is next; real art waits until the game is fun with grey boxes.
+Work moves to the next phase only after its gate passes on the real phone. Phase 1 passed on Dec 10 (test phone at 120 fps, live sync from the editor working); Phase 2 mostly passed on Dec 10 (feels good; steering and speed to be retuned once there are real courses); Phase 3 passed on Dec 10 (clean run ~24 s); Phase 4 is next; real art waits until the game is fun with grey boxes.
 
-**Design change (Dec 10):** the slingshot is out. A run is a timed course with a defined start and finish. After Go and a 2..1 countdown the car accelerates on its own; the player steers. Hitting an object does not end the run but adds a 2-second penalty to the final time. Details get refined after Phase 1.
+**Design change (Dec 10):** the slingshot is out. A run is a timed course with a defined start and finish. After Go and a 2..1 countdown the player holds a finger down to accelerate and drags it to steer; lifting it slows the car at half the acceleration rate. Course objects are small boxes that get knocked away; each one hit adds a 2-second penalty (once per box per run). Side walls are solid with no penalty. Details get refined after Phase 1.
 
 From Phase 2 on, every gate includes a steady 60 fps on the test phone. An on-screen FPS counter (Engine.get_frames_per_second()) stays in debug builds from Phase 1, so a drop shows up the moment it happens rather than at the end of a phase.
 
@@ -104,7 +104,7 @@ Done when: the spinning cube runs on the phone, and a change made in the editor 
 
 - [ ] Which parts of Tiny Ride to keep, and what makes this version different (new launch method, setting, goal, multiplayer)?
 - [x] Portrait or landscape? **Portrait only.**
-- [x] Steering: **drag to steer.** Throttle is automatic for now; brakes and boost come later.
+- [x] Steering: **drag to steer, hold to accelerate, lift to coast.** Brakes and boost come later.
 - [ ] Art style: low-poly toy look, or something else?
 - [ ] Personal project, or eventually on the Play Store? If the store, free with ads, paid, or in-app purchases?
 - [x] Laptop OS: **macOS (Apple Silicon).** Android SDK already at ~/Library/Android/sdk; needs a JDK 17.
