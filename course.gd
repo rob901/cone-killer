@@ -18,7 +18,7 @@ signal finish_crossed(body: Node3D)
 @export var penalize_pointers := true
 @export var cone_mass := 1.5
 ## 1.0 = half real-cone size, matching the half-scale car.
-@export var cone_scale := 1.15
+@export var cone_scale := 1.4
 @export var tarmac_center := Vector2(0, 170)
 @export var tarmac_size := Vector2(500, 600)
 
@@ -79,7 +79,7 @@ func _slalom(first: Vector2, heading: float, count: int, gap: float) -> void:
 		# Standing cone 1 m to the open side, so its pointers cross the centre
 		# line and you have to weave.
 		_add_element(at + open, open)
-		racing_line.append(at + open * 3.0)
+		racing_line.append(at + open * 3.5)
 
 
 ## A constant-radius turn of the driving line around `center`, from angle
@@ -191,8 +191,8 @@ func _add_cone(xform: Transform3D, penalized: bool) -> void:
 func _add_tarmac() -> void:
 	var tarmac := ShaderMaterial.new()
 	tarmac.shader = preload("res://grid.gdshader")
-	tarmac.set_shader_parameter("base_color", Color(0.29, 0.3, 0.31))
-	tarmac.set_shader_parameter("line_color", Color(0.34, 0.35, 0.36))
+	tarmac.set_shader_parameter("base_color", Color(0.62, 0.63, 0.62))
+	tarmac.set_shader_parameter("line_color", Color(0.54, 0.55, 0.54))
 	tarmac.set_shader_parameter("cell_size", 10.0)
 	var c := Vector3(tarmac_center.x, 0, tarmac_center.y)
 	_add_static_box(Vector3(tarmac_size.x, 1, tarmac_size.y), c + Vector3(0, -0.5, 0), tarmac)

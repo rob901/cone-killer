@@ -29,6 +29,10 @@ func _initialize() -> void:
 	_race = main.get_node("Race")
 	_car = main.get_node("Car")
 	_course = main.get_node("Course")
+	_race.penalty_added.connect(func(_hits):
+		if _phase == 1:
+			var p := _car.global_position
+			print("AUTOPILOT HIT at (%.1f, %.1f), speed %.1f m/s, waypoint %d" % [p.x, p.z, _car.forward_speed(), _wp]))
 	_race.finished.connect(func(time, hits, total):
 		_result = "FINISHED time=%.2f hits=%d total=%.2f" % [time, hits, total])
 
@@ -97,7 +101,7 @@ func _autopilot() -> void:
 			_wp = k
 	_max_off = maxf(_max_off, best)
 	var speed: float = _car.forward_speed()
-	var target := _point_along(line, pos, 4.0 + speed * 0.45)
+	var target := _point_along(line, pos, 3.0 + speed * 0.3)
 	var fwd := _car.global_basis.z
 	var to := Vector3(target.x - pos.x, 0, target.y - pos.y)
 	var angle := Vector3(fwd.x, 0, fwd.z).signed_angle_to(to, Vector3.UP)
