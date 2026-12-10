@@ -84,6 +84,12 @@ func _process(delta: float) -> bool:
 			if _result:
 				print("AUTOPILOT: %s (expect FINISHED, hits 0); max distance from racing line %.1f m" % [_result, _pilot.max_off])
 				print("BEST: new best=%s, saved best=%.2f (expect true, same as total)" % [_race.last_was_best, _race.best_time()])
+				var hud := root.get_node("Main/HUD")
+				var old_seed: int = _course.course_seed
+				hud.get_node("GearButton").pressed.emit()
+				hud.get_node("Menu/VBox/NewCourseButton").pressed.emit()
+				print("GEAR MENU: New course #%d -> #%d, state=%d, menu closed=%s (expect a different number, 0, true)" % [
+					old_seed, _course.course_seed, _race.state, not hud.get_node("Menu").visible])
 				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_save.cfg"))
 				return true
 			elif _t - _phase_start > 120.0:
@@ -205,3 +211,13 @@ func _check_results_panel() -> void:
 	print("RESULTS PANEL: title='%s' hits='%s' total='%s' ? visible=%s tips hidden->open->closed=%s" % [
 		hud.get_node("Results/VBox/Title").text, hud.get_node("Results/VBox/Hits").text,
 		hud.get_node("Results/VBox/Total").text, help.visible, not before and opened and not tips.visible])
+	# Gear menu: opens; Reset restarts the same course and closes the menu.
+	var gear: Button = hud.get_node("GearButton")
+	var menu: Control = hud.get_node("Menu")
+	var menu_before := menu.visible
+	gear.pressed.emit()
+	var menu_open := menu.visible
+	var seed_before: int = _course.course_seed
+	hud.get_node("Menu/VBox/ResetButton").pressed.emit()
+	print("GEAR MENU: hidden->open=%s, Reset: state=%d same course=%s menu closed=%s (expect true, 0, true, true)" % [
+		not menu_before and menu_open, _race.state, _course.course_seed == seed_before, not menu.visible])

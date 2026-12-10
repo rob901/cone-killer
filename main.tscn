@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://fps_label.gd" id="5_fps"]
 [ext_resource type="Script" path="res://race.gd" id="6_race"]
 [ext_resource type="Shader" path="res://sky.gdshader" id="7_sky"]
+[ext_resource type="Texture2D" path="res://gear.png" id="8_gear"]
 
 [sub_resource type="FastNoiseLite" id="Noise_clouds"]
 noise_type = 3
@@ -68,6 +69,19 @@ content_margin_left = 60.0
 content_margin_top = 50.0
 content_margin_right = 60.0
 content_margin_bottom = 50.0
+
+[sub_resource type="StyleBoxFlat" id="Style_menu"]
+content_margin_left = 30.0
+content_margin_top = 30.0
+content_margin_right = 30.0
+content_margin_bottom = 30.0
+bg_color = Color(0.06, 0.07, 0.09, 0.92)
+border_width_top = 6
+border_color = Color(1, 0.42, 0.06, 1)
+corner_radius_top_left = 20
+corner_radius_top_right = 20
+corner_radius_bottom_right = 20
+corner_radius_bottom_left = 20
 
 [sub_resource type="StyleBoxFlat" id="Style_go"]
 bg_color = Color(1, 0.42, 0.06, 0.95)
@@ -269,15 +283,39 @@ theme_override_styles/hover = SubResource("Style_go")
 theme_override_styles/pressed = SubResource("Style_go_pressed")
 text = "GO"
 
-[node name="ResetButton" type="Button" parent="HUD"]
+[node name="GearButton" type="Button" parent="HUD"]
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -250.0
-offset_top = 280.0
+offset_left = -150.0
+offset_top = 100.0
 offset_right = -40.0
-offset_bottom = 390.0
-theme_override_font_sizes/font_size = 44
+offset_bottom = 210.0
+icon = ExtResource("8_gear")
+icon_alignment = 1
+expand_icon = true
+
+[node name="Menu" type="PanelContainer" parent="HUD"]
+visible = false
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -440.0
+offset_top = 225.0
+offset_right = -40.0
+offset_bottom = 520.0
+theme_override_styles/panel = SubResource("Style_menu")
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Menu"]
+theme_override_constants/separation = 20
+
+[node name="ResetButton" type="Button" parent="HUD/Menu/VBox"]
+custom_minimum_size = Vector2(0, 110)
+theme_override_font_sizes/font_size = 48
 text = "Reset"
+
+[node name="NewCourseButton" type="Button" parent="HUD/Menu/VBox"]
+custom_minimum_size = Vector2(0, 110)
+theme_override_font_sizes/font_size = 48
+text = "New course"
 
 [node name="Results" type="PanelContainer" parent="HUD"]
 anchor_left = 0.5

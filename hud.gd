@@ -1,5 +1,6 @@
 extends CanvasLayer
-## Timer, hit count, speed, countdown, results panel, Go/Reset/Restart buttons.
+## Timer, hit count, speed, countdown, results panel, Go/Restart buttons, and
+## the gear menu (Reset, New course).
 
 @export var race_path: NodePath
 
@@ -12,7 +13,8 @@ extends CanvasLayer
 @onready var _hit_flash: Label = $HitFlash
 @onready var _launch_label: Label = $LaunchLabel
 @onready var _go_button: Button = $GoButton
-@onready var _reset_button: Button = $ResetButton
+@onready var _gear_button: Button = $GearButton
+@onready var _menu: Control = $Menu
 @onready var _results: Control = $Results
 @onready var _result_title: Label = $Results/VBox/Title
 @onready var _result_reason: Label = $Results/VBox/Reason
@@ -29,7 +31,14 @@ extends CanvasLayer
 
 func _ready() -> void:
 	_go_button.pressed.connect(_race.start)
-	_reset_button.pressed.connect(_race.restart)
+	# Gear menu: Reset (same course) and New course.
+	_gear_button.pressed.connect(func() -> void: _menu.visible = not _menu.visible)
+	$Menu/VBox/ResetButton.pressed.connect(func() -> void:
+		_menu.hide()
+		_race.restart())
+	$Menu/VBox/NewCourseButton.pressed.connect(func() -> void:
+		_menu.hide()
+		_race.new_course())
 	_restart_button.pressed.connect(_race.restart)
 	_new_course_button.pressed.connect(func() -> void: _race.new_course())
 	_help_button.pressed.connect(_tips.show)
@@ -56,6 +65,7 @@ func _on_state_changed(state: int) -> void:
 	_results.visible = over
 	_help_button.visible = over
 	_tips.hide()
+	_menu.hide()
 	if state == _race.State.READY:
 		_launch_label.hide()
 	if state == _race.State.READY or over:

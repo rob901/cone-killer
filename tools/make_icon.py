@@ -115,3 +115,33 @@ ImageDraw.Draw(mask).rounded_rectangle([0, 0, 512 * S, 512 * S], 110 * S, fill=2
 full.putalpha(mask.resize((512, 512), Image.LANCZOS))
 full.save("icon.png")
 print("wrote icon_foreground.png, icon_background.png, icon_monochrome.png, icon.png")
+
+
+def gear(size=128, teeth=8):
+    """White settings gear on transparent, for the HUD menu button."""
+    import math
+    n = size * S
+    c = n / 2
+    img = Image.new("L", (n, n), 0)
+    d = ImageDraw.Draw(img)
+    r_body = n * 0.33
+    r_tip = n * 0.46
+    tooth = n * 0.11  # half-width of a tooth
+    d.ellipse([c - r_body, c - r_body, c + r_body, c + r_body], fill=255)
+    for i in range(teeth):
+        a = 2 * math.pi * i / teeth
+        ux, uy = math.cos(a), math.sin(a)
+        vx, vy = -uy, ux
+        pts = []
+        for along, side in ((r_body * 0.8, -1.15), (r_tip, -0.85), (r_tip, 0.85), (r_body * 0.8, 1.15)):
+            pts.append((c + ux * along + vx * tooth * side, c + uy * along + vy * tooth * side))
+        d.polygon(pts, fill=255)
+    r_hole = n * 0.14
+    d.ellipse([c - r_hole, c - r_hole, c + r_hole, c + r_hole], fill=0)
+    out = Image.new("RGBA", (n, n), (255, 255, 255, 0))
+    out.putalpha(img)
+    return out.resize((size, size), Image.LANCZOS)
+
+
+gear().save("gear.png")
+print("wrote gear.png")
