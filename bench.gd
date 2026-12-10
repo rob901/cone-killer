@@ -23,6 +23,8 @@ static func requested() -> bool:
 
 func _init(race: Node) -> void:
 	_race = race
+	# Never touch the player's best times.
+	_race.save = SaveData.new("user://bench_save.cfg")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(FLAG))
 
 
@@ -56,6 +58,7 @@ func _report() -> void:
 	for f in _frames:
 		total += f
 	var n := sorted.size()
+	print("BENCH: course #%d" % _race.course.course_seed)
 	print("BENCH: %d frames, average %.1f fps, slowest 1%% %.1f fps, slowest 5%% %.1f fps, worst frame %.1f ms, 3D at %dx%d" % [
 		n, n / total, 1.0 / sorted[int(n * 0.99)], 1.0 / sorted[int(n * 0.95)], sorted[n - 1] * 1000.0,
 		roundi(get_window().size.x * get_viewport().scaling_3d_scale),
