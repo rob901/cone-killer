@@ -34,6 +34,10 @@ func start_driving() -> void:
 	driving = true
 
 
+func stop_driving() -> void:
+	driving = false
+
+
 func reset_to_start() -> void:
 	driving = false
 	_touch_index = -1

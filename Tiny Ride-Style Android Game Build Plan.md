@@ -72,13 +72,13 @@ Six build phases, each ending in a check on the test phone:
 | Phase | Scope | Gate |
 | --- | --- | --- |
 | ~~1. Foundation~~ ✅ Done Dec 10 | Godot set up on laptop; spinning cube on the phone | One-click deploy works |
-| **2. Driving** (next) | Car drives on a flat floor; touch steering, chase camera | Driving feels fun, at 60 fps |
-| 3. Timed course | Go button, 2..1 countdown, start and finish line, timer, +2 s per hit | One full timed run works, at 60 fps |
+| ~~2. Driving~~ ✅ Mostly done Dec 10 (revisit tuning later) | Car drives on a flat floor; touch steering, chase camera | Driving feels fun, at 60 fps |
+| **3. Timed course** (next) | Go button, 2..1 countdown, start and finish line, timer, +2 s per hit | One full timed run works, at 60 fps |
 | 4. First level | One oversized room; obstacles and ramps | 60 fps in the full room, even after 10+ minutes of play |
 | 5. Progression | Distance score and coins; upgrades and save data | Upgrades change runs, at 60 fps |
 | 6. Polish | Real models, sound, effects; menus and results screen | Ready to show people, at 60 fps with real art and effects |
 
-Work moves to the next phase only after its gate passes on the real phone. Phase 1 passed on Dec 10 (test phone at 120 fps, live sync from the editor working); Phase 2 is next; real art waits until the game is fun with grey boxes.
+Work moves to the next phase only after its gate passes on the real phone. Phase 1 passed on Dec 10 (test phone at 120 fps, live sync from the editor working); Phase 2 mostly passed on Dec 10 (feels good; steering and speed to be retuned once there are real courses); Phase 3 is next; real art waits until the game is fun with grey boxes.
 
 **Design change (Dec 10):** the slingshot is out. A run is a timed course with a defined start and finish. After Go and a 2..1 countdown the car accelerates on its own; the player steers. Hitting an object does not end the run but adds a 2-second penalty to the final time. Details get refined after Phase 1.
 

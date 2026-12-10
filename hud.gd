@@ -1,46 +1,68 @@
 extends CanvasLayer
-## Go button, 2..1 countdown, speed readout and reset.
+## Timer, hit count, speed, countdown, results panel, Go/Reset/Restart buttons.
 
-@export var car_path: NodePath
+@export var race_path: NodePath
 
-var _run_id := 0
-
-@onready var _car := get_node(car_path)
+@onready var _race := get_node(race_path)
+@onready var _timer_label: Label = $TimerLabel
+@onready var _hits_label: Label = $HitsLabel
+@onready var _speed_label: Label = $SpeedLabel
+@onready var _countdown: Label = $CountdownLabel
+@onready var _hit_flash: Label = $HitFlash
 @onready var _go_button: Button = $GoButton
 @onready var _reset_button: Button = $ResetButton
-@onready var _countdown: Label = $CountdownLabel
-@onready var _speed_label: Label = $SpeedLabel
+@onready var _results: Control = $Results
+@onready var _result_time: Label = $Results/VBox/Time
+@onready var _result_hits: Label = $Results/VBox/Hits
+@onready var _result_total: Label = $Results/VBox/Total
+@onready var _restart_button: Button = $Results/VBox/RestartButton
 
 
 func _ready() -> void:
-	_go_button.pressed.connect(_on_go)
-	_reset_button.pressed.connect(_on_reset)
-	_countdown.hide()
+	_go_button.pressed.connect(_race.start)
+	_reset_button.pressed.connect(_race.restart)
+	_restart_button.pressed.connect(_race.restart)
+	_race.state_changed.connect(_on_state_changed)
+	_race.countdown.connect(_on_countdown)
+	_race.penalty_added.connect(_on_penalty_added)
+	_race.finished.connect(_on_finished)
+	_hit_flash.hide()
+	_on_state_changed(_race.state)
 
 
 func _process(_delta: float) -> void:
-	_speed_label.text = "%d km/h" % roundi(absf(_car.forward_speed()) * 3.6)
+	_timer_label.text = "%.2f" % _race.elapsed
+	_speed_label.text = "%d km/h" % roundi(absf(_race.car.forward_speed()) * 3.6)
 
 
-func _on_go() -> void:
-	_run_id += 1
-	var run := _run_id
-	_go_button.hide()
-	_countdown.show()
-	for n in ["2", "1"]:
-		_countdown.text = n
-		await get_tree().create_timer(1.0).timeout
-		if run != _run_id:
-			return
-	_countdown.text = "GO!"
-	_car.start_driving()
-	await get_tree().create_timer(0.6).timeout
-	if run == _run_id:
+func _on_state_changed(state: int) -> void:
+	_go_button.visible = state == _race.State.READY
+	_results.visible = state == _race.State.FINISHED
+	if state == _race.State.READY or state == _race.State.FINISHED:
 		_countdown.hide()
+	if state == _race.State.READY:
+		_hits_label.text = ""
 
 
-func _on_reset() -> void:
-	_run_id += 1  # cancels any countdown in progress
-	_car.reset_to_start()
-	_countdown.hide()
-	_go_button.show()
+func _on_countdown(text: String) -> void:
+	_countdown.text = text
+	_countdown.show()
+	if text == "GO!":
+		await get_tree().create_timer(0.6).timeout
+		if _countdown.text == "GO!":
+			_countdown.hide()
+
+
+func _on_penalty_added(hits: int) -> void:
+	_hits_label.text = "+%d s  (%d %s)" % [hits * _race.PENALTY_SECONDS, hits, "hit" if hits == 1 else "hits"]
+	_hit_flash.show()
+	_hit_flash.modulate.a = 1.0
+	var tween := create_tween()
+	tween.tween_property(_hit_flash, "modulate:a", 0.0, 0.8)
+	tween.tween_callback(_hit_flash.hide)
+
+
+func _on_finished(time: float, hits: int, total: float) -> void:
+	_result_time.text = "Time   %.2f" % time
+	_result_hits.text = "Hits   %d  (+%d s)" % [hits, hits * _race.PENALTY_SECONDS]
+	_result_total.text = "Total  %.2f" % total

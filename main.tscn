@@ -1,10 +1,11 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://world.gd" id="1_world"]
+[ext_resource type="Script" path="res://course.gd" id="1_course"]
 [ext_resource type="PackedScene" path="res://car.tscn" id="2_car"]
 [ext_resource type="Script" path="res://chase_camera.gd" id="3_cam"]
 [ext_resource type="Script" path="res://hud.gd" id="4_hud"]
 [ext_resource type="Script" path="res://fps_label.gd" id="5_fps"]
+[ext_resource type="Script" path="res://race.gd" id="6_race"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -13,18 +14,29 @@ ambient_light_source = 2
 ambient_light_color = Color(1, 1, 1, 1)
 ambient_light_energy = 0.4
 
+[sub_resource type="StyleBoxFlat" id="Style_results"]
+bg_color = Color(0.1, 0.12, 0.16, 0.88)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+content_margin_left = 60.0
+content_margin_top = 50.0
+content_margin_right = 60.0
+content_margin_bottom = 50.0
+
 [node name="Main" type="Node3D"]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_main")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866025, 0.383022, -0.321394, 0, 0.642788, 0.766044, 0.5, -0.663414, 0.556670, 0, 10, 0)
+transform = Transform3D(0.866025, 0.383022, -0.321394, 0, 0.642788, 0.766044, 0.5, -0.663414, 0.55667, 0, 10, 0)
 shadow_enabled = true
 directional_shadow_max_distance = 60.0
 
-[node name="World" type="Node3D" parent="."]
-script = ExtResource("1_world")
+[node name="Course" type="Node3D" parent="."]
+script = ExtResource("1_course")
 
 [node name="Car" parent="." instance=ExtResource("2_car")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
@@ -33,31 +45,62 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
 physics_interpolation_mode = 2
 keep_aspect = 0
 fov = 65.0
-far = 300.0
+far = 400.0
 script = ExtResource("3_cam")
 target_path = NodePath("../Car")
 
+[node name="Race" type="Node" parent="."]
+script = ExtResource("6_race")
+car_path = NodePath("../Car")
+course_path = NodePath("../Course")
+
 [node name="HUD" type="CanvasLayer" parent="."]
 script = ExtResource("4_hud")
-car_path = NodePath("../Car")
+race_path = NodePath("../Race")
 
 [node name="FPSLabel" type="Label" parent="HUD"]
 offset_left = 40.0
 offset_top = 100.0
 offset_right = 360.0
-offset_bottom = 170.0
-theme_override_font_sizes/font_size = 40
+offset_bottom = 160.0
+theme_override_font_sizes/font_size = 36
 text = "FPS: --"
 script = ExtResource("5_fps")
+
+[node name="TimerLabel" type="Label" parent="HUD"]
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 150.0
+offset_right = 300.0
+offset_bottom = 260.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
+theme_override_constants/outline_size = 10
+theme_override_font_sizes/font_size = 90
+text = "0.00"
+horizontal_alignment = 1
+
+[node name="HitsLabel" type="Label" parent="HUD"]
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 260.0
+offset_right = 300.0
+offset_bottom = 320.0
+theme_override_colors/font_color = Color(1, 0.35, 0.3, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 44
+horizontal_alignment = 1
 
 [node name="SpeedLabel" type="Label" parent="HUD"]
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -250.0
-offset_top = 170.0
-offset_right = 250.0
-offset_bottom = 260.0
-theme_override_font_sizes/font_size = 64
+offset_left = -300.0
+offset_top = 320.0
+offset_right = 300.0
+offset_bottom = 380.0
+theme_override_font_sizes/font_size = 40
 text = "0 km/h"
 horizontal_alignment = 1
 
@@ -74,6 +117,23 @@ theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 16
 theme_override_font_sizes/font_size = 220
 text = "2"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HitFlash" type="Label" parent="HUD"]
+anchor_left = 0.5
+anchor_top = 0.42
+anchor_right = 0.5
+anchor_bottom = 0.42
+offset_left = -250.0
+offset_top = -80.0
+offset_right = 250.0
+offset_bottom = 80.0
+theme_override_colors/font_color = Color(1, 0.3, 0.25, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 14
+theme_override_font_sizes/font_size = 120
+text = "+2s"
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -98,3 +158,40 @@ offset_right = -40.0
 offset_bottom = 390.0
 theme_override_font_sizes/font_size = 44
 text = "Reset"
+
+[node name="Results" type="PanelContainer" parent="HUD"]
+anchor_left = 0.5
+anchor_top = 0.45
+anchor_right = 0.5
+anchor_bottom = 0.45
+offset_left = -400.0
+offset_top = -330.0
+offset_right = 400.0
+offset_bottom = 330.0
+theme_override_styles/panel = SubResource("Style_results")
+
+[node name="VBox" type="VBoxContainer" parent="HUD/Results"]
+theme_override_constants/separation = 24
+
+[node name="Title" type="Label" parent="HUD/Results/VBox"]
+theme_override_font_sizes/font_size = 90
+text = "FINISH"
+horizontal_alignment = 1
+
+[node name="Time" type="Label" parent="HUD/Results/VBox"]
+theme_override_font_sizes/font_size = 56
+text = "Time   0.00"
+
+[node name="Hits" type="Label" parent="HUD/Results/VBox"]
+theme_override_colors/font_color = Color(1, 0.45, 0.4, 1)
+theme_override_font_sizes/font_size = 56
+text = "Hits   0  (+0 s)"
+
+[node name="Total" type="Label" parent="HUD/Results/VBox"]
+theme_override_font_sizes/font_size = 72
+text = "Total  0.00"
+
+[node name="RestartButton" type="Button" parent="HUD/Results/VBox"]
+custom_minimum_size = Vector2(0, 140)
+theme_override_font_sizes/font_size = 64
+text = "Restart"
