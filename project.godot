@@ -14,7 +14,7 @@ config/name="Cone Killer"
 run/main_scene="res://main.tscn"
 run/max_fps=60
 config/features=PackedStringArray("4.7", "Mobile")
-config/icon="res://icon.svg"
+config/icon="res://icon.png"
 
 [display]
 
