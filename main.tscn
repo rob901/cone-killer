@@ -95,8 +95,12 @@ transform = Transform3D(0.866025, 0.383022, -0.321394, 0, 0.642788, 0.766044, 0.
 light_color = Color(1, 0.96, 0.88, 1)
 light_energy = 1.25
 shadow_enabled = true
+shadow_bias = 0.08
+shadow_normal_bias = 2.5
+shadow_blur = 1.0
 directional_shadow_mode = 1
-directional_shadow_max_distance = 60.0
+directional_shadow_split_1 = 0.25
+directional_shadow_max_distance = 40.0
 
 [node name="Course" type="Node3D" parent="."]
 script = ExtResource("1_course")
