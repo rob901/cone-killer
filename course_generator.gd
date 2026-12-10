@@ -18,16 +18,17 @@ var lot_half_width := 65.0
 var edge_margin := 22.0
 ## Total route length is picked from this range (metres).
 var target_length := Vector2(480, 660)
-## Chance that a leg gets a slalom (if it's long enough; course.gd decides).
-var slalom_chance := 0.8
+## Spacing range for slalom cones; each leg picks its own, and course.gd
+## fills the whole leg at that spacing, so there are no long empty stretches.
+var slalom_gap := Vector2(20, 28)
 ## Chance the route crosses to the other side at the next corner (otherwise
 ## it moves along the same side).
 var cross_chance := 0.85
 
 
 ## Returns {"route": Array[Vector2], "legs": Array[Dictionary]}. legs[i] is
-## the element wish for the leg route[i] -> route[i + 1]: {} for none, or
-## {"type": "slalom", "count": n}.
+## the element for the leg route[i] -> route[i + 1]: {} for none, or
+## {"type": "slalom", "gap": metres between cones}.
 func generate(seed: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -53,13 +54,13 @@ func generate(seed: int) -> Dictionary:
 	var last: Vector2 = route[route.size() - 1]
 	var home := Vector2(0, last.y + maxf(absf(last.x) / max_tan * 1.2, 50.0))
 	route.append(home)
-	route.append(home + Vector2(0, 40))
+	route.append(home + Vector2(0, 20))
 
+	# Every leg between the start and finish straights gets a slalom.
 	var legs: Array[Dictionary] = []
 	for i in route.size() - 1:
-		var first_or_last := i == 0 or i == route.size() - 2
-		if not first_or_last and rng.randf() < slalom_chance:
-			legs.append({"type": "slalom", "count": rng.randi_range(2, 4)})
-		else:
+		if i == 0 or i == route.size() - 2:
 			legs.append({})
+		else:
+			legs.append({"type": "slalom", "gap": rng.randf_range(slalom_gap.x, slalom_gap.y)})
 	return {"route": route, "legs": legs}

@@ -46,6 +46,8 @@ func _check_layouts() -> void:
 	var lengths: Array[float] = []
 	var cones: Array[int] = []
 	var sharpest := 0.0
+	var gaps: Array[float] = []  # driving distance between consecutive standing cones
+	var worst_gap := {"gap": 0.0, "seed": 0}
 	for seed in range(1, LAYOUTS + 1):
 		_course.build(seed)
 		if _course.course_seed != seed:
@@ -60,6 +62,10 @@ func _check_layouts() -> void:
 			length += line[i].distance_to(line[i + 1])
 		lengths.append(length)
 		cones.append(_course._cones.size())
+		var g := _gate_gaps(_course)
+		gaps.append_array(g)
+		if g.max() > worst_gap.gap:
+			worst_gap = {"gap": g.max(), "seed": _course.course_seed}
 		var r: Array[Vector2] = _course.route
 		for i in range(1, r.size() - 1):
 			sharpest = maxf(sharpest, absf(rad_to_deg((r[i] - r[i - 1]).angle_to(r[i + 1] - r[i]))))
@@ -70,6 +76,9 @@ func _check_layouts() -> void:
 	var a: PackedVector2Array = _course.racing_line.duplicate()
 	_course.build(42)
 	var same: bool = a == _course.racing_line
+	gaps.sort()
+	print("GAPS between standing cones (driving distance): median %.0f m, 90%% under %.0f m, 99%% under %.0f m, longest %.0f m (course #%d)" % [
+		gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.9)], gaps[int(gaps.size() * 0.99)], worst_gap.gap, worst_gap.seed])
 	print("LAYOUTS: %d seeds built, %d needed a retry; length %.0f-%.0f m; %d-%d cones; sharpest corner %.0f°; same seed -> same course: %s" % [
 		LAYOUTS, retries, lengths.min(), lengths.max(), cones.min(), cones.max(), sharpest, same])
 
@@ -97,3 +106,29 @@ func _physics_process(delta: float) -> bool:
 		_result = "TIMEOUT"
 		_drive_fails += 1
 	return false
+
+
+## Distance along the racing line between each pair of consecutive gates
+## (and from the start to the first, and the last to the finish).
+func _gate_gaps(c: Node3D) -> Array[float]:
+	var line: PackedVector2Array = c.racing_line
+	var along := [0.0]
+	for i in line.size() - 1:
+		along.append(along[i] + line[i].distance_to(line[i + 1]))
+	var marks: Array[float] = [0.0]
+	for g in c.gates:
+		var best := INF
+		var at := 0.0
+		for i in line.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(g.cone, line[i], line[i + 1])
+			var d: float = g.cone.distance_to(q)
+			if d < best:
+				best = d
+				at = along[i] + line[i].distance_to(q)
+		marks.append(at)
+	marks.append(along[along.size() - 1] - 15.0)  # the finish line
+	marks.sort()
+	var out: Array[float] = []
+	for i in marks.size() - 1:
+		out.append(marks[i + 1] - marks[i])
+	return out

@@ -38,8 +38,9 @@ signal finish_crossed(body: Node3D)
 ## lot, not at this gate).
 @export var gate_reach := 15.0
 
-## Gap between slalom cones along a leg.
-@export var slalom_gap := 24.0
+## Clear space kept at each end of a leg (next to the corners) when filling
+## it with a slalom.
+@export var leg_end_clearance := 10.0
 
 ## Key for this course's saved best time (one per seed).
 var course_id := ""
@@ -206,12 +207,14 @@ func _leg(a: Vector2, b: Vector2, spec: Dictionary) -> void:
 	var d := (b - a) / length
 	match spec.get("type", ""):
 		"slalom":
-			# Fit as many of the requested cones as the leg has room for,
-			# keeping 15 m clear at each end for the corners.
-			var count := mini(spec.count, int((length - 30.0) / slalom_gap) + 1)
-			if count >= 2:
-				var span := slalom_gap * (count - 1)
-				_slalom(a + d * (length - span) / 2.0, rad_to_deg(atan2(d.x, d.y)), count, slalom_gap)
+			# Fill the leg: as many cones as fit at this spacing, keeping
+			# leg_end_clearance clear at each end, centred on the leg.
+			var gap: float = spec.gap
+			var room := length - 2.0 * leg_end_clearance
+			if room >= 0.0:
+				var count := int(room / gap) + 1
+				var span := gap * (count - 1)
+				_slalom(a + d * (length - span) / 2.0, rad_to_deg(atan2(d.x, d.y)), count, gap)
 	_line_point(b)
 
 
