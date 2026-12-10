@@ -1,7 +1,7 @@
 extends Node
 ## Run state for one timed course attempt:
 ## READY -> (Go) COUNTDOWN -> RUNNING -> (finish line) FINISHED -> (Restart) READY.
-## Hitting an obstacle adds PENALTY_SECONDS to the final time.
+## Each obstacle box the car hits adds PENALTY_SECONDS once per run.
 
 signal state_changed(state: State)
 signal countdown(text: String)
@@ -14,14 +14,11 @@ const PENALTY_SECONDS := 2.0
 
 @export var car_path: NodePath
 @export var course_path: NodePath
-## Ignore repeat hits on the same obstacle within this many seconds (bounces).
-@export var hit_cooldown := 1.0
-
 var state := State.READY
 var elapsed := 0.0
 var hits := 0
 var _run_id := 0
-var _last_hit := {}  # obstacle instance id -> elapsed time of last counted hit
+var _hit_ids := {}  # instance ids of boxes already penalised this run
 
 @onready var car: VehicleBody3D = get_node(car_path)
 @onready var course: Node3D = get_node(course_path)
@@ -55,9 +52,10 @@ func start() -> void:
 func restart() -> void:
 	_run_id += 1  # cancels a countdown in progress
 	car.reset_to_start()
+	course.reset_boxes()
 	elapsed = 0.0
 	hits = 0
-	_last_hit.clear()
+	_hit_ids.clear()
 	_set_state(State.READY)
 
 
@@ -70,9 +68,9 @@ func _on_car_body_entered(body: Node) -> void:
 	if state != State.RUNNING or not body.is_in_group("obstacle"):
 		return
 	var id := body.get_instance_id()
-	if elapsed - _last_hit.get(id, -INF) < hit_cooldown:
+	if _hit_ids.has(id):
 		return
-	_last_hit[id] = elapsed
+	_hit_ids[id] = true
 	hits += 1
 	penalty_added.emit(hits)
 

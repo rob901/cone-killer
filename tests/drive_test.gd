@@ -1,7 +1,8 @@
 extends SceneTree
 ## Headless check for the Phase 3 timed course:
 ##   godot --headless --fixed-fps 60 --script res://tests/drive_test.gd
-## 1) Drives straight into the first block: expect a penalty.
+## 1) Drives straight down the middle until it clips a box: expect one penalty,
+##    the box knocked away, and the car still moving. Restart puts boxes back.
 ## 2) Restarts and autopilots through the gaps: expect a finish with a time.
 
 const PATH := [  # (z, target x) waypoints threading the obstacle gaps
@@ -17,6 +18,9 @@ var _t := 0.0
 var _phase := 0
 var _phase_start := 0.0
 var _result := ""
+var _hit_time := -1.0
+var _boxes: Array[RigidBody3D] = []
+var _box_starts: Array[Vector3] = []
 
 
 func _initialize() -> void:
@@ -31,13 +35,23 @@ func _initialize() -> void:
 func _process(delta: float) -> bool:
 	_t += delta
 	match _phase:
-		0:  # straight run into the first block
+		0:  # straight run until a box is clipped
+			if _boxes.is_empty():
+				for b in root.get_node("Main/Course").get_children():
+					if b is RigidBody3D:
+						_boxes.append(b)
+						_box_starts.append(b.global_position)
 			if _t > 0.5 and _race.state == _race.State.READY:
 				_race.start()
-			if _race.hits > 0 or _t > 8.0:
-				print("STRAIGHT RUN: hits=%d at z=%.1f, timer=%.2f (expect hits >= 1)" % [_race.hits, _car.global_position.z, _race.elapsed])
+			if _race.hits > 0 and _hit_time < 0:
+				_hit_time = _t
+				print("HIT: hits=%d at z=%.1f, speed=%.1f m/s" % [_race.hits, _car.global_position.z, _car.forward_speed()])
+			if (_hit_time > 0 and _t - _hit_time > 1.0) or _t > 20.0:
+				print("1 s AFTER HIT: car speed=%.1f m/s (expect > 10), hits=%d (expect 1), box knocked %.1f m" % [
+					_car.forward_speed(), _race.hits, _max_box_moved()])
 				_race.restart()
-				print("RESTART: state=%d elapsed=%.2f hits=%d z=%.1f (expect 0, 0.00, 0, 0.0)" % [_race.state, _race.elapsed, _race.hits, _car.global_position.z])
+				print("RESTART: state=%d elapsed=%.2f hits=%d car z=%.1f boxes back=%s" % [
+					_race.state, _race.elapsed, _race.hits, _car.global_position.z, _max_box_moved() < 0.05])
 				_phase = 1
 				_phase_start = _t
 		1:  # autopilot through the course
@@ -70,3 +84,10 @@ func _autopilot() -> void:
 	var steer := -((target_x - pos.x) * 0.5 - _car.linear_velocity.x * 0.35)
 	_car._touch_index = 0
 	_car.steer_input = clampf(steer, -1.0, 1.0)
+
+
+func _max_box_moved() -> float:
+	var most := 0.0
+	for i in _boxes.size():
+		most = maxf(most, _boxes[i].global_position.distance_to(_box_starts[i]))
+	return most

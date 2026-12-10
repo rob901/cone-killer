@@ -1,21 +1,31 @@
 extends Node3D
 ## Phase 3 test course: a straight walled corridor running along +Z from the
-## start (z = 0) to the finish line, with obstacles to weave around.
-## Obstacles are in the "obstacle" group (hitting one costs time); side walls
-## are in the "barrier" group (no penalty).
+## start (z = 0) to the finish line, with small boxes to weave around.
+## Boxes are light rigid bodies in the "obstacle" group: the car knocks them
+## away (and loses time); side walls are solid, in the "barrier" group.
 
 signal finish_crossed(body: Node3D)
 
 @export var length := 340.0
 @export var width := 14.0
-## Each obstacle is Vector3(z, x_center, block_width); all are 1.2 m tall, 2 m deep.
-@export var obstacles: Array[Vector3] = [
-	Vector3(40, 3, 8), Vector3(70, -3, 8), Vector3(100, 3, 8), Vector3(130, -3, 8),
-	Vector3(160, 0, 2), Vector3(175, -4, 2), Vector3(175, 4, 2), Vector3(190, 0, 2),
-	Vector3(220, 3, 8), Vector3(250, -3, 8), Vector3(280, 3, 8), Vector3(300, 0, 4),
+## Box positions as Vector2(z, x). Rows cover half the corridor so you weave.
+@export var boxes: Array[Vector2] = [
+	Vector2(40, 1), Vector2(40, 2.5), Vector2(40, 4), Vector2(40, 5.5),
+	Vector2(70, -1), Vector2(70, -2.5), Vector2(70, -4), Vector2(70, -5.5),
+	Vector2(100, 1), Vector2(100, 2.5), Vector2(100, 4), Vector2(100, 5.5),
+	Vector2(130, -1), Vector2(130, -2.5), Vector2(130, -4), Vector2(130, -5.5),
+	Vector2(160, 0), Vector2(175, -4), Vector2(175, 4), Vector2(190, 0),
+	Vector2(220, 1), Vector2(220, 2.5), Vector2(220, 4), Vector2(220, 5.5),
+	Vector2(250, -1), Vector2(250, -2.5), Vector2(250, -4), Vector2(250, -5.5),
+	Vector2(280, 1), Vector2(280, 2.5), Vector2(280, 4), Vector2(280, 5.5),
+	Vector2(300, -1), Vector2(300, 0), Vector2(300, 1),
 ]
+@export var box_size := 0.9
+## Light compared with the 100 kg car, so hits knock boxes away instead of stopping it.
+@export var box_mass := 6.0
 
-var _obstacle_mats: Array[StandardMaterial3D] = []
+var _boxes: Array[RigidBody3D] = []
+var _box_starts: Array[Transform3D] = []
 
 
 func _ready() -> void:
@@ -35,13 +45,45 @@ func _ready() -> void:
 	for z in [wall_start, wall_end]:
 		_add_box(Vector3(width + 2, 1, 1), Vector3(0, 0.5, z), wall_mat, "barrier")
 
-	_obstacle_mats = [_mat(Color(0.95, 0.75, 0.3)), _mat(Color(0.4, 0.7, 0.9)), _mat(Color(0.6, 0.85, 0.5))]
-	for i in obstacles.size():
-		var o := obstacles[i]
-		_add_box(Vector3(o.z, 1.2, 2), Vector3(o.y, 0.6, o.x), _obstacle_mats[i % 3], "obstacle")
+	var box_mats := [_mat(Color(0.95, 0.75, 0.3)), _mat(Color(0.4, 0.7, 0.9)), _mat(Color(0.6, 0.85, 0.5))]
+	var bounce := PhysicsMaterial.new()
+	bounce.bounce = 0.3
+	for i in boxes.size():
+		_add_loose_box(Vector3(boxes[i].y, box_size / 2, boxes[i].x), box_mats[i % 3], bounce)
 
 	_add_line(1.5, Color.WHITE)
 	_add_finish()
+
+
+## Puts every box back where it started (called on restart).
+func reset_boxes() -> void:
+	for i in _boxes.size():
+		var box := _boxes[i]
+		box.linear_velocity = Vector3.ZERO
+		box.angular_velocity = Vector3.ZERO
+		box.global_transform = _box_starts[i]
+		box.reset_physics_interpolation()
+		box.sleeping = true
+
+
+func _add_loose_box(pos: Vector3, mat: Material, physics_mat: PhysicsMaterial) -> void:
+	var size := Vector3.ONE * box_size
+	var body := RigidBody3D.new()
+	body.position = pos
+	body.mass = box_mass
+	body.physics_material_override = physics_mat
+	body.can_sleep = true
+	body.sleeping = true
+	body.add_to_group("obstacle")
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	body.add_child(_mesh(size, mat))
+	add_child(body)
+	_boxes.append(body)
+	_box_starts.append(body.transform)
 
 
 func _add_finish() -> void:
