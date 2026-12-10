@@ -6,14 +6,24 @@
 [ext_resource type="Script" path="res://hud.gd" id="4_hud"]
 [ext_resource type="Script" path="res://fps_label.gd" id="5_fps"]
 [ext_resource type="Script" path="res://race.gd" id="6_race"]
+[ext_resource type="Shader" path="res://sky.gdshader" id="7_sky"]
 
-[sub_resource type="ProceduralSkyMaterial" id="SkyMat_main"]
-sky_top_color = Color(0.3, 0.5, 0.78, 1)
-sky_horizon_color = Color(0.72, 0.78, 0.84, 1)
-sky_curve = 0.12
-ground_bottom_color = Color(0.25, 0.27, 0.22, 1)
-ground_horizon_color = Color(0.72, 0.78, 0.84, 1)
-sun_angle_max = 20.0
+[sub_resource type="FastNoiseLite" id="Noise_clouds"]
+noise_type = 3
+seed = 5
+frequency = 0.008
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="Tex_clouds"]
+width = 512
+height = 512
+seamless = true
+generate_mipmaps = true
+noise = SubResource("Noise_clouds")
+
+[sub_resource type="ShaderMaterial" id="SkyMat_main"]
+shader = ExtResource("7_sky")
+shader_parameter/cloud_noise = SubResource("Tex_clouds")
 
 [sub_resource type="Sky" id="Sky_main"]
 sky_material = SubResource("SkyMat_main")

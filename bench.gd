@@ -12,6 +12,8 @@ const FLAG := "user://bench"
 var _race: Node
 var _pilot := Autopilot.new()
 var _frames: Array[float] = []
+var _gpu: Array[float] = []
+var _cpu: Array[float] = []
 var _t := 0.0
 
 
@@ -25,6 +27,7 @@ func _init(race: Node) -> void:
 
 
 func _ready() -> void:
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_race.car.input_override = true
 	_race.finished.connect(func(_a, _b, _c) -> void: _report())
 	_race.did_not_finish.connect(func(_a, _b, _c) -> void: _report())
@@ -41,6 +44,9 @@ func _process(delta: float) -> void:
 		_race.start()
 	if _race.state == _race.State.RUNNING:
 		_frames.append(delta)
+		var vp := get_viewport().get_viewport_rid()
+		_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+		_cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu())
 
 
 func _report() -> void:
@@ -54,5 +60,9 @@ func _report() -> void:
 		n, n / total, 1.0 / sorted[int(n * 0.99)], 1.0 / sorted[int(n * 0.95)], sorted[n - 1] * 1000.0,
 		roundi(get_window().size.x * get_viewport().scaling_3d_scale),
 		roundi(get_window().size.y * get_viewport().scaling_3d_scale)])
+	_gpu.sort()
+	_cpu.sort()
+	print("BENCH: render time per frame (60 fps budget 16.7 ms): GPU median %.1f ms, slowest 5%% %.1f ms; CPU median %.1f ms, slowest 5%% %.1f ms" % [
+		_gpu[n / 2], _gpu[int(n * 0.95)], _cpu[n / 2], _cpu[int(n * 0.95)]])
 	_race.car.input_override = false
 	queue_free()
