@@ -48,6 +48,7 @@ func _check_layouts() -> void:
 	var sharpest := 0.0
 	var gaps: Array[float] = []  # driving distance between consecutive standing cones
 	var worst_gap := {"gap": 0.0, "seed": 0}
+	var tightest := {"radius": INF, "seed": 0}
 	for seed in range(1, LAYOUTS + 1):
 		_course.build(seed)
 		if _course.course_seed != seed:
@@ -66,6 +67,9 @@ func _check_layouts() -> void:
 		gaps.append_array(g)
 		if g.max() > worst_gap.gap:
 			worst_gap = {"gap": g.max(), "seed": _course.course_seed}
+		var tt: Dictionary = _course.tightest_turn()
+		if tt.radius < tightest.radius:
+			tightest = {"radius": tt.radius, "seed": _course.course_seed}
 		var r: Array[Vector2] = _course.route
 		for i in range(1, r.size() - 1):
 			sharpest = maxf(sharpest, absf(rad_to_deg((r[i] - r[i - 1]).angle_to(r[i + 1] - r[i]))))
@@ -79,6 +83,9 @@ func _check_layouts() -> void:
 	gaps.sort()
 	print("GAPS between standing cones (driving distance): median %.0f m, 90%% under %.0f m, 99%% under %.0f m, longest %.0f m (course #%d)" % [
 		gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.9)], gaps[int(gaps.size() * 0.99)], worst_gap.gap, worst_gap.seed])
+	var full_lock: float = _car.max_speed * _car.max_speed / _car.max_lateral_accel
+	print("STEERING: tightest turn on any driving line %.1f m (course #%d); design limit %.1f m; car's full lock at top speed %.1f m -> needs at most %.0f%% lock flat out (slalom gap >= %.1f m, swing-in %.1f m)" % [
+		tightest.radius, tightest.seed, _course.design_radius, full_lock, 100.0 * full_lock / tightest.radius, _course.min_slalom_gap, _course.weave_in])
 	print("LAYOUTS: %d seeds built, %d needed a retry; length %.0f-%.0f m; %d-%d cones; sharpest corner %.0f°; same seed -> same course: %s" % [
 		LAYOUTS, retries, lengths.min(), lengths.max(), cones.min(), cones.max(), sharpest, same])
 

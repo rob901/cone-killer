@@ -38,9 +38,29 @@ signal finish_crossed(body: Node3D)
 ## lot, not at this gate).
 @export var gate_reach := 15.0
 
-## Clear space kept at each end of a leg (next to the corners) when filling
-## it with a slalom.
-@export var leg_end_clearance := 10.0
+## The car the course is built for. Its top speed and grip (max_lateral_accel)
+## set how tight the driving line may turn, and from that the slalom spacing
+## and how much room a leg needs before its first slalom cone.
+@export var car_path: NodePath = ^"../Car"
+## Speed every part of the course must be drivable at, as a fraction of the
+## car's top speed (1 = flat out).
+@export var design_speed_fraction := 1.0
+## Share of the car's full lock the driving line may need at that speed; the
+## rest is left for corrections.
+@export var steer_margin := 0.85
+## Slalom cones sit this far to the open side of the leg's centre line...
+@export var slalom_cone_offset := 0.5
+## ...and the driving line swings this far out on that side to pass them.
+@export var slalom_line_offset := 2.25
+
+## Worked out from the car in _steering_limits() (metres):
+## tightest turn the driving line may make,
+var design_radius := 20.0
+## closest slalom cones may be (one weave between them),
+var min_slalom_gap := 20.0
+## and the straight needed to swing out from the centre line to the first
+## slalom cone (and back in after the last).
+var weave_in := 14.0
 
 ## Key for this course's saved best time (one per seed).
 var course_id := ""
@@ -76,10 +96,13 @@ func _ready() -> void:
 ## Builds the course for `seed`. If the layout fails validate(), tries the
 ## next seeds; course_seed ends up as the seed actually used.
 func build(seed: int) -> void:
+	_steering_limits()
 	for attempt in 20:
 		var s := seed + attempt
 		_clear()
-		var layout := CourseGenerator.new().generate(s)
+		var gen := CourseGenerator.new()
+		gen.slalom_gap = Vector2(min_slalom_gap, min_slalom_gap * 1.25)
+		var layout := gen.generate(s)
 		route = layout.route
 		legs = layout.legs
 		var finish_z: float = route[route.size() - 1].y
@@ -95,9 +118,51 @@ func build(seed: int) -> void:
 	push_error("No valid course found near seed %d" % seed)
 
 
+## Works out design_radius, min_slalom_gap and weave_in from the car.
+## At speed v the car's full lock is a turn of radius v^2 / max_lateral_accel
+## (or min_turn_radius when slow); the line may use steer_margin of that.
+## A slalom line swinging +-A between cones g apart is close to a sine wave,
+## whose tightest radius is g^2 / (pi^2 A); swinging out from the centre line
+## over a distance d (half a cosine, height A) has tightest radius
+## 2 d^2 / (pi^2 A). Setting those equal to design_radius gives the minimums.
+func _steering_limits() -> void:
+	var speed := 22.0
+	var grip := 25.0
+	var slowest_radius := 4.0
+	var car := get_node_or_null(car_path)
+	if car:
+		speed = car.max_speed
+		grip = car.max_lateral_accel
+		slowest_radius = car.min_turn_radius
+	var v := speed * design_speed_fraction
+	design_radius = maxf(v * v / (grip * steer_margin), slowest_radius / steer_margin)
+	min_slalom_gap = PI * sqrt(slalom_line_offset * design_radius)
+	weave_in = PI * sqrt(slalom_line_offset * design_radius / 2.0)
+
+
+## Tightest turn on the driving line: {"radius": metres, "at": Vector2}.
+## Measured as the circle through each three consecutive line points.
+func tightest_turn() -> Dictionary:
+	var best := {"radius": INF, "at": Vector2.ZERO}
+	for i in range(1, racing_line.size() - 1):
+		var a := racing_line[i - 1]
+		var b := racing_line[i]
+		var c := racing_line[i + 1]
+		var cross := (b - a).cross(c - b)
+		if absf(cross) < 1e-6:
+			continue
+		var r := a.distance_to(b) * b.distance_to(c) * c.distance_to(a) / (2.0 * absf(cross))
+		if r < best.radius:
+			best = {"radius": r, "at": b}
+	return best
+
+
 ## Checks the built course; returns a list of problems (empty = good).
 func validate() -> Array[String]:
 	var problems: Array[String] = []
+	var tight := tightest_turn()
+	if tight.radius < design_radius * 0.98:
+		problems.append("driving line turns tighter (%.1f m) than the car can at speed (%.1f m)" % [tight.radius, design_radius])
 	var inner := lot.grow(-5.0)
 	for c in _cone_starts:
 		var p := Vector2(c.origin.x, c.origin.z)
@@ -176,9 +241,10 @@ func _build_layout() -> void:
 			_leg(leg_start, route[i], legs[i - 1])
 			leg_start = route[i]
 			continue
-		var f := _fillet(route[i - 1], route[i], route[i + 1], corner_radius)
+		var radius := maxf(corner_radius, design_radius)
+		var f := _fillet(route[i - 1], route[i], route[i + 1], radius)
 		_leg(leg_start, f.t1, legs[i - 1])
-		_turn(f.center, corner_radius, f.from_deg, f.to_deg)
+		_turn(f.center, radius, f.from_deg, f.to_deg)
 		leg_start = f.t2
 	var last: Vector2 = route[route.size() - 1]
 	_leg(leg_start, last, legs[legs.size() - 1])
@@ -207,14 +273,15 @@ func _leg(a: Vector2, b: Vector2, spec: Dictionary) -> void:
 	var d := (b - a) / length
 	match spec.get("type", ""):
 		"slalom":
-			# Fill the leg: as many cones as fit at this spacing, keeping
-			# leg_end_clearance clear at each end, centred on the leg.
-			var gap: float = spec.gap
-			var room := length - 2.0 * leg_end_clearance
+			# Fill the leg: as many cones as fit at this spacing, leaving at
+			# least weave_in at each end to swing out to the first cone and
+			# back in after the last.
+			var gap := maxf(spec.gap, min_slalom_gap)
+			var room := length - 2.0 * weave_in
 			if room >= 0.0:
 				var count := int(room / gap) + 1
 				var span := gap * (count - 1)
-				_slalom(a + d * (length - span) / 2.0, rad_to_deg(atan2(d.x, d.y)), count, gap)
+				_slalom(a, d, (length - span) / 2.0, count, gap)
 	_line_point(b)
 
 
@@ -225,19 +292,41 @@ func _line_point(p: Vector2) -> void:
 		racing_line.append(p)
 
 
-## Elements alternating either side of a straight line: `count` elements from
-## `first`, `gap` metres apart, along `heading` (degrees, 0 = +Z, 90 = +X).
-## The first one opens to the driver's right.
-func _slalom(first: Vector2, heading: float, count: int, gap: float) -> void:
-	var fwd := _dir(heading)
+## Elements alternating either side of the leg from `a` along `fwd`: `count`
+## elements, the first `lead` metres in, `gap` metres apart. The first one
+## opens to the driver's right. The driving line is a smooth weave (sampled
+## every couple of metres): half a cosine out from the centre line over
+## `lead`, a cosine wave through the cones, and half a cosine back in.
+func _slalom(a: Vector2, fwd: Vector2, lead: float, count: int, gap: float) -> void:
 	var right := Vector2(-fwd.y, fwd.x)  # driver's right (screen right)
+	var amp := slalom_line_offset
 	for i in count:
 		var open := right if i % 2 == 0 else -right
-		var at := first + fwd * gap * i
-		# Standing cone 1 m to the open side, so its pointers cross the line
-		# and you have to weave.
-		_add_element(at + open, open, fwd)
-		_line_point(at + open * 3.5)
+		_add_element(a + fwd * (lead + gap * i) + open * slalom_cone_offset, open, fwd)
+	var span := gap * (count - 1)
+	var last_side := 1.0 if (count - 1) % 2 == 0 else -1.0
+	var end := lead * 2.0 + span
+	# Sample every ~2 m, plus exactly at each cone.
+	var xs: Array[float] = []
+	var samples := ceili(end / 2.0)
+	for i in samples + 1:
+		xs.append(end * i / samples)
+	for i in count:
+		xs.append(lead + gap * i)
+	xs.sort()
+	var prev := -1.0
+	for x in xs:
+		if x - prev < 0.5:
+			continue
+		prev = x
+		var y := 0.0
+		if x < lead:
+			y = amp * (1.0 - cos(PI * x / lead)) / 2.0
+		elif x <= lead + span:
+			y = amp * cos(PI * (x - lead) / gap)
+		else:
+			y = last_side * amp * (1.0 + cos(PI * (x - lead - span) / lead)) / 2.0
+		_line_point(a + fwd * x + right * y)
 
 
 ## A constant-radius turn of the driving line around `center`, from angle
