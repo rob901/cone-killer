@@ -185,6 +185,16 @@ func _check_layout() -> void:
 	var xs := []
 	for p in line:
 		xs.append(p.x)
+	# Sharpest corner and widest leg angle off straight ahead (+Z).
+	var route: Array = _course.ROUTE
+	var max_turn := 0.0
+	var max_off_axis := 0.0
+	for i in route.size() - 1:
+		var d: Vector2 = (route[i + 1] - route[i]).normalized()
+		max_off_axis = maxf(max_off_axis, rad_to_deg(absf(Vector2(0, 1).angle_to(d))))
+		if i > 0:
+			max_turn = maxf(max_turn, rad_to_deg(absf((route[i] - route[i - 1]).angle_to(d))))
+	print("LAYOUT: sharpest corner %.0f°, legs at most %.0f° off straight ahead" % [max_turn, max_off_axis])
 	print("LAYOUT: %d cones, %d gates; line %.0f m, swings x %.0f..%.0f; parts 60+ m apart along the route are >= %.1f m apart; cone nearest line %.2f m (need > 0.9)" % [
 		_cones.size(), _course.gates.size(), length, xs.min(), xs.max(), closest_other, min_clear])
 	print("LAYOUT: line >= %.1f m from lot edge, cones >= %.1f m; racing line passes %d/%d gates in order, %d wrong side (expect all, 0)" % [

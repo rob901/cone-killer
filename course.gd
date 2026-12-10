@@ -25,9 +25,9 @@ signal finish_crossed(body: Node3D)
 ## 1.0 = half real-cone size, matching the half-scale car.
 @export var cone_scale := 1.4
 ## The paved lot: x, z of its corner, then width (x) and length (z).
-@export var lot := Rect2(-65, -20, 130, 460)
+@export var lot := Rect2(-65, -20, 130, 640)
 ## Radius of the driving line through each corner of the zigzag.
-@export var corner_radius := 18.0
+@export var corner_radius := 25.0
 ## A car whose centre crosses a gate line more than this far on the closed
 ## side of the standing cone has gone the wrong way round it...
 @export var wrong_side_margin := 0.5
@@ -36,9 +36,11 @@ signal finish_crossed(body: Node3D)
 @export var gate_reach := 15.0
 
 ## Corners of the route, in driving order: start, zigzag apexes, finish.
+## Legs stay within ~30° of straight ahead, so no corner turns more than ~60°
+## and the next section stays near the middle of the (portrait) screen.
 const ROUTE := [
-	Vector2(0, 0), Vector2(0, 30), Vector2(42, 95), Vector2(-42, 165),
-	Vector2(42, 235), Vector2(-42, 305), Vector2(0, 370), Vector2(0, 410),
+	Vector2(0, 0), Vector2(0, 30), Vector2(35, 130), Vector2(-35, 250),
+	Vector2(35, 370), Vector2(-35, 490), Vector2(0, 560), Vector2(0, 600),
 ]
 ## Which straight legs (index into ROUTE, leg i runs ROUTE[i] -> ROUTE[i+1]) get a slalom.
 const SLALOM_LEGS := [2, 4]
@@ -119,7 +121,7 @@ func _leg(a: Vector2, b: Vector2, slalom: bool) -> void:
 	var length := a.distance_to(b)
 	if slalom and length > 50.0:
 		var d := (b - a) / length
-		var gap := 18.0
+		var gap := 24.0
 		_slalom(a + d * (length / 2.0 - gap), rad_to_deg(atan2(d.x, d.y)), 3, gap)
 	_line_point(b)
 
@@ -148,10 +150,10 @@ func _slalom(first: Vector2, heading: float, count: int, gap: float) -> void:
 
 ## A constant-radius turn of the driving line around `center`, from angle
 ## `from_deg` to `to_deg` (0 = +X, 90 = +Z). Elements sit 3 m inside the
-## line, about every 45°, opening outward.
+## line, about every 30° (at least three per turn), opening outward.
 func _turn(center: Vector2, radius: float, from_deg: float, to_deg: float) -> void:
 	var sweep := 1.0 if to_deg > from_deg else -1.0
-	var steps := maxi(1, roundi(absf(to_deg - from_deg) / 45.0))
+	var steps := maxi(2, roundi(absf(to_deg - from_deg) / 30.0))
 	for i in steps + 1:
 		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / steps))
 		var radial := Vector2(cos(a), sin(a))
