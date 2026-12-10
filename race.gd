@@ -1,14 +1,17 @@
 extends Node
 ## Run state for one timed course attempt:
 ## READY -> (Go) COUNTDOWN -> RUNNING -> (finish line) FINISHED -> (Restart) READY.
+## RUNNING -> DNF if the car leaves the paved course or passes a standing cone
+## on the wrong side; the run stops there.
 ## Each cone the car hits adds PENALTY_SECONDS once per run.
 
 signal state_changed(state: State)
 signal countdown(text: String)
 signal penalty_added(hits: int)
 signal finished(time: float, hits: int, total: float)
+signal did_not_finish(time: float, hits: int, reason: String)
 
-enum State { READY, COUNTDOWN, RUNNING, FINISHED }
+enum State { READY, COUNTDOWN, RUNNING, FINISHED, DNF }
 
 const PENALTY_SECONDS := 2.0
 
@@ -18,6 +21,8 @@ var state := State.READY
 var elapsed := 0.0
 var hits := 0
 var _run_id := 0
+var dnf_reason := ""
+var _prev_pos := Vector2.ZERO
 var _hit_ids := {}  # instance ids of cones already penalised this run
 
 @onready var car: VehicleBody3D = get_node(car_path)
@@ -45,6 +50,7 @@ func start() -> void:
 		if run != _run_id:
 			return
 	countdown.emit("GO!")
+	_prev_pos = _car_pos()
 	_set_state(State.RUNNING)
 	car.start_driving()
 
@@ -55,13 +61,32 @@ func restart() -> void:
 	course.reset_cones()
 	elapsed = 0.0
 	hits = 0
+	dnf_reason = ""
 	_hit_ids.clear()
 	_set_state(State.READY)
 
 
 func _physics_process(delta: float) -> void:
-	if state == State.RUNNING:
-		elapsed += delta
+	if state != State.RUNNING:
+		return
+	elapsed += delta
+	var pos := _car_pos()
+	if course.is_off_course(pos):
+		_end_dnf("Off course")
+	elif course.crossed_wrong_side(_prev_pos, pos):
+		_end_dnf("Wrong side of a cone")
+	_prev_pos = pos
+
+
+func _car_pos() -> Vector2:
+	return Vector2(car.global_position.x, car.global_position.z)
+
+
+func _end_dnf(reason: String) -> void:
+	car.stop_driving()
+	dnf_reason = reason
+	_set_state(State.DNF)
+	did_not_finish.emit(elapsed, hits, reason)
 
 
 func _on_car_body_entered(body: Node) -> void:

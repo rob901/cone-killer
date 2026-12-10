@@ -12,6 +12,8 @@ extends CanvasLayer
 @onready var _go_button: Button = $GoButton
 @onready var _reset_button: Button = $ResetButton
 @onready var _results: Control = $Results
+@onready var _result_title: Label = $Results/VBox/Title
+@onready var _result_reason: Label = $Results/VBox/Reason
 @onready var _result_time: Label = $Results/VBox/Time
 @onready var _result_hits: Label = $Results/VBox/Hits
 @onready var _result_total: Label = $Results/VBox/Total
@@ -26,6 +28,7 @@ func _ready() -> void:
 	_race.countdown.connect(_on_countdown)
 	_race.penalty_added.connect(_on_penalty_added)
 	_race.finished.connect(_on_finished)
+	_race.did_not_finish.connect(_on_did_not_finish)
 	_hit_flash.hide()
 	_on_state_changed(_race.state)
 
@@ -37,8 +40,9 @@ func _process(_delta: float) -> void:
 
 func _on_state_changed(state: int) -> void:
 	_go_button.visible = state == _race.State.READY
-	_results.visible = state == _race.State.FINISHED
-	if state == _race.State.READY or state == _race.State.FINISHED:
+	var over: bool = state == _race.State.FINISHED or state == _race.State.DNF
+	_results.visible = over
+	if state == _race.State.READY or over:
 		_countdown.hide()
 	if state == _race.State.READY:
 		_hits_label.text = ""
@@ -63,6 +67,17 @@ func _on_penalty_added(hits: int) -> void:
 
 
 func _on_finished(time: float, hits: int, total: float) -> void:
+	_result_title.text = "FINISH"
+	_result_reason.hide()
 	_result_time.text = "Time   %.2f" % time
 	_result_hits.text = "Hits   %d  (+%d s)" % [hits, hits * _race.PENALTY_SECONDS]
 	_result_total.text = "Total  %.2f" % total
+
+
+func _on_did_not_finish(time: float, hits: int, reason: String) -> void:
+	_result_title.text = "Did Not Finish"
+	_result_reason.text = reason
+	_result_reason.show()
+	_result_time.text = "Time   %.2f" % time
+	_result_hits.text = "Hits   %d  (DNF)" % hits
+	_result_total.text = "Total  DNF"

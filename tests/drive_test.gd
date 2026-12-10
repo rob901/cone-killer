@@ -1,10 +1,12 @@
 extends SceneTree
 ## Headless check for the course and run logic:
 ##   godot --headless --fixed-fps 60 --script res://tests/drive_test.gd
-## 0) Holds throttle 1 s, then lifts 1 s: deceleration should be ~half acceleration.
-## 1) Drives straight into the first slalom: expect a penalty, cones knocked
-##    away, and the car still moving. Restart puts cones back.
-## 2) Autopilot follows the course's racing line: expect a finish with 0 hits.
+## Layout: racing line never crosses itself, cones clear of it, and the line
+##   and all cones lie on the paved strip.
+## 0) Throttle 1 s, lift 1 s (coast ~half accel), then straight on into the
+##    first slalom: cone hit + DNF "Wrong side of a cone".
+## 1) Restart, steer hard left off the paving: DNF "Off course".
+## 2) Restart, autopilot along the racing line: finish, 0 hits, no DNF.
 
 var _race: Node
 var _car: VehicleBody3D
@@ -13,7 +15,6 @@ var _t := 0.0
 var _phase := 0
 var _phase_start := 0.0
 var _result := ""
-var _hit_time := -1.0
 var _go_time := -1.0
 var _v1 := 0.0
 var _checked_coast := false
@@ -30,11 +31,14 @@ func _initialize() -> void:
 	_car = main.get_node("Car")
 	_course = main.get_node("Course")
 	_race.penalty_added.connect(func(_hits):
-		if _phase == 1:
+		if _phase == 2:
 			var p := _car.global_position
-			print("AUTOPILOT HIT at (%.1f, %.1f), speed %.1f m/s, waypoint %d" % [p.x, p.z, _car.forward_speed(), _wp]))
+			print("AUTOPILOT HIT at (%.1f, %.1f), speed %.1f m/s" % [p.x, p.z, _car.forward_speed()]))
 	_race.finished.connect(func(time, hits, total):
 		_result = "FINISHED time=%.2f hits=%d total=%.2f" % [time, hits, total])
+	_race.did_not_finish.connect(func(time, hits, reason):
+		var p := _car.global_position
+		_result = "DNF '%s' at (%.1f, %.1f) time=%.2f hits=%d" % [reason, p.x, p.z, time, hits])
 
 
 func _process(delta: float) -> bool:
@@ -44,8 +48,8 @@ func _process(delta: float) -> bool:
 			if b is RigidBody3D:
 				_cones.append(b)
 				_cone_starts.append(b.global_position)
-		print("COURSE: %d cones, racing line %d points" % [_cones.size(), _course.racing_line.size()])
 		_check_layout()
+	_car.input_override = true
 	match _phase:
 		0:
 			if _t > 0.5 and _race.state == _race.State.READY:
@@ -53,38 +57,45 @@ func _process(delta: float) -> bool:
 			if _race.state == _race.State.RUNNING and _go_time < 0:
 				_go_time = _t
 			var since_go := _t - _go_time if _go_time >= 0 else -1.0
-			var hold := not (since_go >= 1.0 and since_go < 2.0)
-			_car._touch_index = 0 if hold else -1
-			_car.steer_input = 0.0
+			_car.override_steer = 0.0
+			_car.override_throttle = not (since_go >= 1.0 and since_go < 2.0)
 			if since_go >= 1.0 and _v1 == 0.0:
 				_v1 = _car.forward_speed()
 			if since_go >= 2.0 and not _checked_coast:
 				_checked_coast = true
 				var v2: float = _car.forward_speed()
 				print("THROTTLE: %.2f m/s^2   COAST: %.2f m/s^2   ratio=%.2f" % [_v1, _v1 - v2, (_v1 - v2) / _v1])
-			if _race.hits > 0 and _hit_time < 0:
-				_hit_time = _t
-				print("HIT: hits=%d at z=%.1f, speed=%.1f m/s" % [_race.hits, _car.global_position.z, _car.forward_speed()])
-			if (_hit_time > 0 and _t - _hit_time > 1.0) or _t > 20.0:
-				print("1 s AFTER HIT: speed=%.1f m/s (expect > 10), cone knocked %.1f m" % [_car.forward_speed(), _max_cone_moved()])
-				_race.restart()
-				print("RESTART: state=%d elapsed=%.2f hits=%d car z=%.1f cones back=%s" % [
-					_race.state, _race.elapsed, _race.hits, _car.global_position.z, _max_cone_moved() < 0.05])
-				_phase = 1
-				_phase_start = _t
+			if _result or _t > 20.0:
+				print("STRAIGHT ON: %s (expect DNF 'Wrong side of a cone', hits >= 1)" % _result)
+				_next_phase()
 		1:
+			if _t - _phase_start > 0.5 and _race.state == _race.State.READY:
+				_race.start()
+			_car.override_throttle = true
+			_car.override_steer = -1.0 if _t - _phase_start > 1.8 else 0.0  # hard screen-left
+			if _result or _t - _phase_start > 15.0:
+				print("HARD LEFT: %s (expect DNF 'Off course', hits 0)" % _result)
+				_next_phase()
+		2:
 			if _t - _phase_start > 0.5 and _race.state == _race.State.READY:
 				_race.start()
 			_autopilot()
 			if _result:
-				print(_result)
-				print("AUTOPILOT: max distance from racing line %.1f m" % _max_off)
+				print("AUTOPILOT: %s (expect FINISHED, hits 0); max distance from racing line %.1f m" % [_result, _max_off])
 				return true
 			elif _t - _phase_start > 120.0:
-				var p := _car.global_position
-				print("AUTOPILOT TIMEOUT at (%.1f, %.1f), waypoint %d, hits=%d" % [p.x, p.z, _wp, _race.hits])
+				print("AUTOPILOT TIMEOUT")
 				return true
 	return false
+
+
+func _next_phase() -> void:
+	_race.restart()
+	print("RESTART: state=%d elapsed=%.2f hits=%d cones back=%s" % [
+		_race.state, _race.elapsed, _race.hits, _max_cone_moved() < 0.05])
+	_result = ""
+	_phase += 1
+	_phase_start = _t
 
 
 ## Pure pursuit: aim at the point a short distance further along the racing
@@ -92,7 +103,6 @@ func _process(delta: float) -> bool:
 func _autopilot() -> void:
 	var line: PackedVector2Array = _course.racing_line
 	var pos := Vector2(_car.global_position.x, _car.global_position.z)
-	# Closest segment, searching forward a few segments from the last one.
 	var best := INF
 	for k in range(_wp, mini(_wp + 4, line.size())):
 		var d := pos.distance_to(Geometry2D.get_closest_point_to_segment(pos, line[k - 1], line[k]))
@@ -105,7 +115,6 @@ func _autopilot() -> void:
 	var fwd := _car.global_basis.z
 	var to := Vector3(target.x - pos.x, 0, target.y - pos.y)
 	var angle := Vector3(fwd.x, 0, fwd.z).signed_angle_to(to, Vector3.UP)
-	_car.input_override = true
 	# Positive angle = target toward +X of heading = screen-left = negative input.
 	_car.override_steer = clampf(-angle * 3.0, -1.0, 1.0)
 	_car.override_throttle = speed < (13.0 if absf(angle) < 0.15 else 9.0)
@@ -131,27 +140,30 @@ func _max_cone_moved() -> float:
 	return most
 
 
-## Static layout checks: the racing line never crosses or runs close to
-## itself, and no cone sits too close to the racing line.
 func _check_layout() -> void:
 	var line: PackedVector2Array = _course.racing_line
 	var length := 0.0
 	var closest_other := INF
 	for i in line.size() - 1:
 		length += line[i].distance_to(line[i + 1])
-		for j in range(i + 3, line.size() - 1):  # skip neighbouring segments
+		for j in range(i + 3, line.size() - 1):
 			if Geometry2D.segment_intersects_segment(line[i], line[i + 1], line[j], line[j + 1]) != null:
 				print("LAYOUT FAIL: segment %d crosses segment %d" % [i, j])
 			for p in [line[j], line[j + 1]]:
 				closest_other = minf(closest_other, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])))
 	var min_clear := INF
-	var worst := Vector2.ZERO
+	var cone_off := 0.0
 	for c in _cone_starts:
 		var p := Vector2(c.x, c.z)
+		cone_off = maxf(cone_off, _course.distance_from_centre(p))
 		for i in line.size() - 1:
-			var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1]))
-			if d < min_clear:
-				min_clear = d
-				worst = p
-	print("LAYOUT: line length %.0f m; closest approach of non-adjacent parts %.1f m; cone nearest the line %.2f m at (%.1f, %.1f) (need > 0.9: tyre half-width 0.65 + cone base 0.22)" % [
-		length, closest_other, min_clear, worst.x, worst.y])
+			min_clear = minf(min_clear, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])))
+	var line_off := 0.0
+	for i in line.size() - 1:
+		for k in 11:
+			line_off = maxf(line_off, _course.distance_from_centre(line[i].lerp(line[i + 1], k / 10.0)))
+	var hw: float = _course.surface_half_width
+	print("LAYOUT: %d cones, %d gates; line %.0f m; non-adjacent parts >= %.1f m apart; cone nearest line %.2f m (need > 0.9)" % [
+		_cones.size(), _course.gates.size(), length, closest_other, min_clear])
+	print("LAYOUT: racing line up to %.1f m from centre, cones up to %.1f m (paving half-width %.1f; need line < %.1f)" % [
+		line_off, cone_off, hw, hw - 1.5])

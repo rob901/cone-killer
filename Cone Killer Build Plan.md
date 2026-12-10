@@ -17,7 +17,8 @@ The project began as an idea based on the slingshot-and-upgrades loop of Tiny Ri
 - **Cones.** Each course element is one standing cone (the turning point) plus a row of pointer cones lying down, with their tips aimed at the open side to drive through. Every cone is light and gets knocked away when hit; the car keeps going. The body and all four tyres count as contact.
 - **Penalties.** Each cone hit adds 2 seconds, once per cone per run. A red +2s flashes on screen.
 - **Finish.** Crossing the finish line stops the timer and the car. A results panel shows time, hits and total, with a Restart button. Reset (right edge) restarts at any time.
-- **Course.** About 800 m on a light grey concrete surface: four 90-degree turns, a slalom on every straight, separate start and finish lines, no section crossing or running close to another. A clean run takes about 60 seconds.
+- **Did Not Finish (DNF).** The run stops immediately if the car leaves the paved course (its centre crosses a white edge line) or passes a standing cone on the wrong side (the side away from where its pointers aim). The results panel says "Did Not Finish" with the reason, the time when the run stopped, "Hits N (DNF)" and "Total DNF".
+- **Course.** About 800 m of 20 m-wide paved strip with white edge lines, on placeholder green ground: four 90-degree turns, a slalom on every straight, separate start and finish lines, no section crossing or running close to another. A clean run takes about 55 to 60 seconds.
 - **Screen.** Portrait only. Timer, hit count and speed at the top; Reset on the right edge; the lower part of the screen is the steering and throttle zone.
 
 ## Engine: Godot 4
@@ -40,11 +41,11 @@ Godot 4 (currently 4.7.2) was chosen over Unity. It is free and small, and it st
 | Physics | Built | VehicleBody3D car (100 kg), raycast wheels plus a collider per tyre; cones are 1.5 kg rigid bodies |
 | Vehicle controller | Built | Hold to accelerate, drag to steer, lift to coast (coast force = 0.5 × engine force). Less steering at top speed. Brakes and boost to come |
 | Camera | Built | Smoothed chase camera from behind and above; physics interpolation for smooth motion on the 120 Hz screen |
-| Course | Built | Built in code from reusable pieces: slalom, turn and finish (`course.gd`). Also produces an ideal driving line used by the test autopilot |
-| Run state | Built | Ready → countdown → running → finished → restart (`race.gd`) |
-| UI and HUD | Grey-box | Timer, hit count, +2s flash, speed, GO, Reset, results panel. Real menus come in Phase 6 |
+| Course | Built | Built in code from reusable pieces: slalom, turn and finish (`course.gd`). Produces the paved strip from a centre line, a gate per standing cone, and an ideal driving line used by the test autopilot |
+| Run state | Built | Ready → countdown → running → finished or DNF → restart (`race.gd`). DNF on leaving the paving or passing a cone on the wrong side |
+| UI and HUD | Grey-box | Timer, hit count, +2s flash, speed, GO, Reset, results panel (finish or Did Not Finish). Real menus come in Phase 6 |
 | Best times and save data | Not started | Phase 5 |
-| Environment and art | Not started | Phase 6. Everything is grey boxes and flat colours for now |
+| Environment and art | Placeholder | Paved strip with edge lines and green placeholder ground in place; real surroundings in Phase 6 |
 | Audio and effects | Not started | Phase 6 |
 
 ## Roadmap
@@ -56,7 +57,7 @@ Each phase ends with a check (the gate) on the test phone. From Phase 2 on, ever
 | 1. Foundation | Godot set up on the laptop; a spinning cube on the phone | One-click deploy works | ✅ Done Dec 10 |
 | 2. Driving | Car on a flat floor; touch steering, chase camera | Driving feels fun, at 60 fps | ✅ Mostly done Dec 10; tuning to revisit |
 | 3. Timed course | Go, countdown, start and finish, timer, +2 s per hit, results, restart | One full timed run works, at 60 fps | ✅ Done Dec 10 |
-| **4. First course** | Autocross layout with cones on open tarmac; knockable cones; tyre contact | 60 fps through the full course, even after 10+ minutes of play | **Course built; heat test left** |
+| **4. First course** | Autocross layout with cones on a paved strip; knockable cones; tyre contact; DNF rules | 60 fps through the full course, even after 10+ minutes of play | **Course built; heat test left** |
 | 5. Best times and save data | Best time per course saved on the phone; a "new best" moment on the results panel; settings saved | Best time survives closing and reopening the app, at 60 fps | Next |
 | 6. Environment and polish | Real models (cones, car), course surroundings, sound, effects, menus and results screen | Ready to show people, at 60 fps with real art and effects | Later |
 
@@ -79,7 +80,7 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 
 ### Phase 6: environment and polish
 
-- **Environment.** A real-looking autocross site around the course: a textured concrete or tarmac surface, tyre-wall or barrier edging, grass beyond the lot, sky, distant trees or buildings, start and finish banners, flags.
+- **Environment.** Turn the placeholder ground beside the paved strip into a real-looking autocross site: a textured concrete or tarmac surface, vegetation and other textures beyond the edge lines, sky, distant trees or buildings, start and finish banners, flags.
 - **Models.** A proper car model and proper cone models. Free low-poly packs: [Kenney](https://kenney.nl/assets), [Quaternius](https://quaternius.com), [Poly Pizza](https://poly.pizza). Use .glb (glTF) files and check each pack's license; most of these are CC0.
 - **Audio.** Engine sound that rises with speed, tyre squeal in hard turns, cone hits, countdown beeps, a finish sound, menu clicks, music. Free sources: Kenney audio packs, [freesound.org](https://freesound.org).
 - **Effects.** Tyre smoke or skid marks, a small puff when a cone is hit, a slight camera shake on hits.
@@ -89,7 +90,6 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 
 - Brakes and boost (a second finger, or a button on the side of the screen).
 - More courses, and a way to choose between them.
-- A rule for leaving the course (see open questions).
 - Camera tuning: higher and tilted further down to show more of the course ahead.
 - A ghost car replaying your best run (the course already produces a driving line).
 - More cars with different handling.
@@ -110,20 +110,21 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 - **Tools on the laptop:** Godot 4.7.2, OpenJDK 17 (Homebrew), the Android SDK from Android Studio. Use the Android SDK's `adb` (`~/Library/Android/sdk/platform-tools`).
 - **Live tuning:** use Remote Deploy in the Godot editor; changes made in the editor show up on the phone while the game runs. Save (Cmd+S) to keep them.
 - **Headless tests:**
-  - `godot --headless --fixed-fps 60 --script res://tests/drive_test.gd` checks the course layout, acceleration and coasting, cone hits, restart, and a full autopilot run (clean run about 60.7 s, 0 hits).
+  - `godot --headless --fixed-fps 60 --script res://tests/drive_test.gd` checks the course layout (no crossings, cone clearance, everything on the paving), acceleration and coasting, a wrong-side DNF, an off-course DNF, restart, and a full autopilot run (clean run about 60.8 s, 0 hits).
   - `godot --headless --fixed-fps 60 --script res://tests/tire_hit_test.gd` checks that a cone clipped only by a tyre counts as a hit.
-- **Build for the phone:** `godot --headless --export-debug "Android" build/cone-killer.apk`, then install it with `adb install -r`.
+- **Build for the phone:** `mkdir -p build`, then `godot --headless --export-debug "Android" build/cone-killer.apk`, then install it with `adb install -r`.
 
 ## Open questions
 
 - [ ] Should hitting a pointer cone (lying down) cost +2 s like a standing cone? Currently yes, as in real autocross.
-- [ ] What happens when a player leaves the course (goes round the wrong side of a cone)? Options: a bigger time penalty, "did not finish", or no rule. Currently no rule.
+- [ ] Should driving off the paving feel different (less grip on grass) once there is real ground, or is the DNF enough?
 - [ ] Targets per course (gold, silver and bronze times), or only personal bests?
 - [ ] Art style for Phase 6: low-poly, realistic, or something else?
 - [ ] Personal project, or eventually on the Play Store? If the store: free with ads, paid, or in-app purchases?
 - [x] Portrait or landscape? **Portrait only.**
 - [x] Controls: **hold to accelerate, drag to steer, lift to coast.** Brakes and boost later.
-- [x] Setting: **autocross course with cones on open tarmac.**
+- [x] Setting: **autocross course with cones on a paved strip.**
+- [x] Leaving the course: **DNF** if the car leaves the paving or goes the wrong side of a standing cone.
 - [x] Laptop: **macOS (Apple Silicon).**
 
 ## Sources
