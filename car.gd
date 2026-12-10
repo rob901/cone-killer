@@ -24,6 +24,12 @@ signal was_reset
 @export var steer_zone_top := 0.4
 
 var driving := false
+## Launch effect for the current throttle press, set by race.gd at GO:
+## below 1 for a burnout (held too early), above 1 for a perfect launch.
+## Multiplies engine force until the throttle is released, then resets to 1.
+var launch_multiplier := 1.0
+## Physics frame when the current throttle press began; -1 when not pressed.
+var throttle_down_frame := -1
 ## When true, steering and throttle come from override_steer/override_throttle
 ## instead of touch or keys (used by the headless test's autopilot).
 var input_override := false
@@ -51,6 +57,8 @@ func reset_to_start() -> void:
 	driving = false
 	_touch_index = -1
 	steer_input = 0.0
+	launch_multiplier = 1.0
+	throttle_down_frame = -1
 	steering = 0.0
 	engine_force = 0.0
 	linear_velocity = Vector3.ZERO
@@ -77,9 +85,16 @@ func _physics_process(delta: float) -> void:
 	var throttle := _touch_index != -1 or Input.is_action_pressed("ui_up")
 	if input_override:
 		throttle = override_throttle
+	# Track when this press began (for launch timing); lifting ends any launch effect.
+	if throttle and throttle_down_frame < 0:
+		throttle_down_frame = Engine.get_physics_frames()
+	elif not throttle:
+		throttle_down_frame = -1
+		launch_multiplier = 1.0
 	if driving and throttle:
 		# Eases off near top speed. Tyre scrub in turns still costs some speed.
-		engine_force = accel_force * clampf((max_speed - forward_speed()) / 3.0, 0.0, 1.0)
+		var taper := clampf((max_speed - forward_speed()) / 3.0, 0.0, 1.0)
+		engine_force = accel_force * launch_multiplier * taper
 		brake = 0.0
 	elif driving and forward_speed() > 0.5:
 		# Finger lifted: slow down at coast_decel_ratio of the acceleration rate.
@@ -94,7 +109,10 @@ func _physics_process(delta: float) -> void:
 		brake = 10.0
 
 
-func _unhandled_input(event: InputEvent) -> void:
+# _input (not _unhandled_input) so a finger that taps GO and stays down
+# counts as throttle; the only buttons in the touch zone appear when the car
+# isn't driving (GO, Restart, the results panel).
+func _input(event: InputEvent) -> void:
 	var screen := get_viewport().get_visible_rect().size
 	if event is InputEventScreenTouch:
 		if event.pressed and _touch_index == -1 and event.position.y > screen.y * steer_zone_top:

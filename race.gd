@@ -10,6 +10,8 @@ signal countdown(text: String)
 signal penalty_added(hits: int)
 signal finished(time: float, hits: int, total: float)
 signal did_not_finish(time: float, hits: int, reason: String)
+## Emitted at GO: "burnout", "perfect", "bogged", or "" if no finger was down.
+signal launched(kind: String)
 
 enum State { READY, COUNTDOWN, RUNNING, FINISHED, DNF }
 
@@ -17,11 +19,20 @@ const PENALTY_SECONDS := 2.0
 
 @export var car_path: NodePath
 @export var course_path: NodePath
+## Launch timing, judged on the throttle press held at GO, relative to when
+## "1" appears. Pressed before "1" = burnout; within perfect_window seconds
+## after = perfect; later = bogged (normal acceleration for now; a stepped
+## scale either side of perfect may come later).
+@export var perfect_window := 0.2
+@export var burnout_multiplier := 0.75
+@export var perfect_multiplier := 1.25
 var state := State.READY
 var elapsed := 0.0
 var hits := 0
 var _run_id := 0
 var dnf_reason := ""
+var launch_kind := ""
+var _one_frame := -1  # physics frame when "1" appeared
 ## Saved best times. Tests may swap in a SaveData with a different path
 ## before the scene enters the tree.
 var save: SaveData
@@ -58,14 +69,35 @@ func start() -> void:
 	var run := _run_id
 	_set_state(State.COUNTDOWN)
 	for n in ["2", "1"]:
+		if n == "1":
+			_one_frame = Engine.get_physics_frames()
 		countdown.emit(n)
-		await get_tree().create_timer(1.0).timeout
+		# Physics-time timer, so launch timing is exact (and testable).
+		await get_tree().create_timer(1.0, true, true).timeout
 		if run != _run_id:
 			return
 	countdown.emit("GO!")
+	launch_kind = _judge_launch()
+	match launch_kind:
+		"burnout": car.launch_multiplier = burnout_multiplier
+		"perfect": car.launch_multiplier = perfect_multiplier
+		_: car.launch_multiplier = 1.0
+	launched.emit(launch_kind)
 	_prev_pos = _car_pos()
 	_set_state(State.RUNNING)
 	car.start_driving()
+
+
+## Which launch the press held at GO earns (see perfect_window).
+func _judge_launch() -> String:
+	if car.throttle_down_frame < 0:
+		return ""
+	var since_one := float(car.throttle_down_frame - _one_frame) / Engine.physics_ticks_per_second
+	if since_one < 0.0:
+		return "burnout"
+	if since_one <= perfect_window:
+		return "perfect"
+	return "bogged"
 
 
 func restart() -> void:
@@ -75,6 +107,7 @@ func restart() -> void:
 	elapsed = 0.0
 	hits = 0
 	dnf_reason = ""
+	launch_kind = ""
 	_hit_ids.clear()
 	_set_state(State.READY)
 

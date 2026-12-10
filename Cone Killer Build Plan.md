@@ -13,6 +13,7 @@ The project began as an idea based on the slingshot-and-upgrades loop of Tiny Ri
 ## How it plays (current build)
 
 - **Start.** Tap GO; a 2..1 countdown runs, then the timer starts.
+- **Launch.** The throttle press you're holding at GO sets the launch, until you lift: down before "1" appears is a burnout launch (75% acceleration); down within 0.2 s after "1" appears is a perfect launch (125%); later than that is a bogged launch (normal for now). Pressing after GO is a normal launch. Top speed is the same in every case. A small text cue ("Burnout launch", "Perfect launch", "Bogged launch") shows at GO.
 - **Drive.** Hold a finger on the lower part of the screen to accelerate, and drag it left or right to steer. Lifting the finger slows the car at about half the acceleration rate. Turning sheds a little speed even with the throttle held.
 - **Cones.** Each course element is one standing cone (the turning point) plus a row of pointer cones lying down, with their tips aimed at the open side to drive through. Every cone is light and gets knocked away when hit; the car keeps going. The body and all four tyres count as contact.
 - **Penalties.** Each cone hit adds 2 seconds, once per cone per run. A red +2s flashes on screen.
@@ -39,7 +40,7 @@ Godot 4 (currently 4.7.2) was chosen over Unity. It is free and small, and it st
 | System | Status | Notes |
 | --- | --- | --- |
 | Physics | Built | VehicleBody3D car (100 kg), raycast wheels plus a collider per tyre; cones are 1.5 kg rigid bodies |
-| Vehicle controller | Built | Hold to accelerate, drag to steer, lift to coast (coast force = 0.5 × engine force). Less steering at top speed. Brakes and boost to come |
+| Vehicle controller | Built | Hold to accelerate, drag to steer, lift to coast (coast force = 0.5 × engine force). Less steering at top speed. Launch multiplier for the held press at GO. Brakes and boost to come |
 | Camera | Built | Smoothed chase camera from behind and above; physics interpolation for smooth motion on the 120 Hz screen |
 | Course | Built | Built in code from reusable pieces: slalom, turn and finish (`course.gd`). Produces the paved strip from a centre line, a gate per standing cone, and an ideal driving line used by the test autopilot |
 | Run state | Built | Ready → countdown → running → finished or DNF → restart (`race.gd`). DNF on leaving the paving or passing a cone on the wrong side |
@@ -93,6 +94,8 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 ### Ideas for later (not scheduled)
 
 - Brakes and boost (a second finger, or a button on the side of the screen).
+- Stepped launch timing: each 0.1 s early or late of the perfect window steps the boost down 5% (25% → 20% → …) until it's a normal launch.
+- Burnout visuals for the launch: rear wheels spinning, tyre smoke (Phase 6).
 - More courses, and a way to choose between them.
 - Camera tuning: higher and tilted further down to show more of the course ahead.
 - A ghost car replaying your best run (the course already produces a driving line).
@@ -116,6 +119,7 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 - **Headless tests:**
   - `godot --headless --fixed-fps 60 --script res://tests/drive_test.gd` checks the course layout (no crossings, cone clearance, everything on the paving), acceleration and coasting, a wrong-side DNF, an off-course DNF, restart, and a full autopilot run (clean run about 60.8 s, 0 hits).
   - `godot --headless --fixed-fps 60 --script res://tests/tire_hit_test.gd` checks that a cone clipped only by a tyre counts as a hit.
+  - `godot --headless --fixed-fps 60 --script res://tests/launch_test.gd` checks launch timing: burnout 0.75×, perfect 1.25×, bogged and after-GO normal, and lifting ends the effect.
   - `godot --headless --script res://tests/save_test.gd` checks best-time saving and reloading. Tests use their own save file and never touch real best times.
 - **Build for the phone:** `mkdir -p build`, then `godot --headless --export-debug "Android" build/cone-killer.apk`, then install it with `adb install -r`.
 

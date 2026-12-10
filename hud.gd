@@ -10,6 +10,7 @@ extends CanvasLayer
 @onready var _best_label: Label = $BestLabel
 @onready var _countdown: Label = $CountdownLabel
 @onready var _hit_flash: Label = $HitFlash
+@onready var _launch_label: Label = $LaunchLabel
 @onready var _go_button: Button = $GoButton
 @onready var _reset_button: Button = $ResetButton
 @onready var _results: Control = $Results
@@ -35,7 +36,9 @@ func _ready() -> void:
 	_race.penalty_added.connect(_on_penalty_added)
 	_race.finished.connect(_on_finished)
 	_race.did_not_finish.connect(_on_did_not_finish)
+	_race.launched.connect(_on_launched)
 	_hit_flash.hide()
+	_launch_label.hide()
 	_on_state_changed(_race.state)
 
 
@@ -50,6 +53,8 @@ func _on_state_changed(state: int) -> void:
 	_results.visible = over
 	_help_button.visible = over
 	_tips.hide()
+	if state == _race.State.READY:
+		_launch_label.hide()
 	if state == _race.State.READY or over:
 		_countdown.hide()
 	if state == _race.State.READY:
@@ -65,6 +70,17 @@ func _on_countdown(text: String) -> void:
 		await get_tree().create_timer(0.6).timeout
 		if _countdown.text == "GO!":
 			_countdown.hide()
+
+
+func _on_launched(kind: String) -> void:
+	var text: String = {"burnout": "Burnout launch", "perfect": "Perfect launch", "bogged": "Bogged launch"}.get(kind, "")
+	if text.is_empty():
+		return
+	_launch_label.text = text
+	_launch_label.show()
+	await get_tree().create_timer(1.2).timeout
+	if _launch_label.text == text:
+		_launch_label.hide()
 
 
 func _on_penalty_added(hits: int) -> void:
