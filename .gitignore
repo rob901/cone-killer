@@ -1,0 +1,9 @@
+# Godot
+.godot/
+/android/
+*.apk
+*.aab
+*.keystore
+
+# macOS
+.DS_Store
