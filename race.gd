@@ -1,7 +1,7 @@
 extends Node
 ## Run state for one timed course attempt:
 ## READY -> (Go) COUNTDOWN -> RUNNING -> (finish line) FINISHED -> (Restart) READY.
-## Each obstacle box the car hits adds PENALTY_SECONDS once per run.
+## Each cone the car hits adds PENALTY_SECONDS once per run.
 
 signal state_changed(state: State)
 signal countdown(text: String)
@@ -18,7 +18,7 @@ var state := State.READY
 var elapsed := 0.0
 var hits := 0
 var _run_id := 0
-var _hit_ids := {}  # instance ids of boxes already penalised this run
+var _hit_ids := {}  # instance ids of cones already penalised this run
 
 @onready var car: VehicleBody3D = get_node(car_path)
 @onready var course: Node3D = get_node(course_path)
@@ -52,7 +52,7 @@ func start() -> void:
 func restart() -> void:
 	_run_id += 1  # cancels a countdown in progress
 	car.reset_to_start()
-	course.reset_boxes()
+	course.reset_cones()
 	elapsed = 0.0
 	hits = 0
 	_hit_ids.clear()

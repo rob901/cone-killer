@@ -2,15 +2,16 @@ extends SceneTree
 ## Headless check for the Phase 3 timed course:
 ##   godot --headless --fixed-fps 60 --script res://tests/drive_test.gd
 ## 0) Holds throttle 1 s, then lifts 1 s: deceleration should be ~half acceleration.
-## 1) Drives straight down the middle until it clips a box: expect one penalty,
-##    the box knocked away, and the car still moving. Restart puts boxes back.
+## 1) Drives straight down the middle into the first cone row: expect a penalty,
+##    cones knocked away, and the car still moving. Restart puts cones back.
 ## 2) Restarts and autopilots through the gaps: expect a finish with a time.
 
-const PATH := [  # (z, target x) waypoints threading the obstacle gaps
-	Vector2(25, 0), Vector2(40, -4), Vector2(55, 0), Vector2(70, 4), Vector2(85, 0),
-	Vector2(100, -4), Vector2(115, 0), Vector2(130, 4), Vector2(145, 3), Vector2(160, 2.5),
-	Vector2(175, 0), Vector2(190, 3.5), Vector2(205, 0), Vector2(220, -4), Vector2(235, 0),
-	Vector2(250, 4), Vector2(265, 0), Vector2(280, -4), Vector2(300, -4.5), Vector2(345, 0),
+const PATH := [  # (z, target x) waypoints weaving round each standing cone
+	Vector2(25, 0), Vector2(40, -3), Vector2(55, 0), Vector2(70, 3), Vector2(85, 0),
+	Vector2(100, -3), Vector2(115, 0), Vector2(130, 3), Vector2(145, 0), Vector2(160, -3),
+	Vector2(175, 0), Vector2(190, 3), Vector2(205, 0), Vector2(220, -3), Vector2(235, 0),
+	Vector2(250, 3), Vector2(265, 0), Vector2(280, -3), Vector2(295, 0), Vector2(310, 3),
+	Vector2(325, 0), Vector2(345, 0),
 ]
 
 var _race: Node
@@ -39,7 +40,7 @@ func _initialize() -> void:
 func _process(delta: float) -> bool:
 	_t += delta
 	match _phase:
-		0:  # straight run until a box is clipped
+		0:  # straight run into the first cone row
 			if _boxes.is_empty():
 				for b in root.get_node("Main/Course").get_children():
 					if b is RigidBody3D:
@@ -64,10 +65,10 @@ func _process(delta: float) -> bool:
 				_hit_time = _t
 				print("HIT: hits=%d at z=%.1f, speed=%.1f m/s" % [_race.hits, _car.global_position.z, _car.forward_speed()])
 			if (_hit_time > 0 and _t - _hit_time > 1.0) or _t > 20.0:
-				print("1 s AFTER HIT: car speed=%.1f m/s (expect > 10), hits=%d (expect 1), box knocked %.1f m" % [
+				print("1 s AFTER HIT: car speed=%.1f m/s (expect > 10), hits=%d (expect 1), cone knocked %.1f m" % [
 					_car.forward_speed(), _race.hits, _max_box_moved()])
 				_race.restart()
-				print("RESTART: state=%d elapsed=%.2f hits=%d car z=%.1f boxes back=%s" % [
+				print("RESTART: state=%d elapsed=%.2f hits=%d car z=%.1f cones back=%s" % [
 					_race.state, _race.elapsed, _race.hits, _car.global_position.z, _max_box_moved() < 0.05])
 				_phase = 1
 				_phase_start = _t
