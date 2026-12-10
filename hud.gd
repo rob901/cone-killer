@@ -20,12 +20,16 @@ extends CanvasLayer
 @onready var _result_total: Label = $Results/VBox/Total
 @onready var _result_best: Label = $Results/VBox/Best
 @onready var _restart_button: Button = $Results/VBox/RestartButton
+@onready var _help_button: Button = $HelpButton
+@onready var _tips: Control = $Tips
 
 
 func _ready() -> void:
 	_go_button.pressed.connect(_race.start)
 	_reset_button.pressed.connect(_race.restart)
 	_restart_button.pressed.connect(_race.restart)
+	_help_button.pressed.connect(_tips.show)
+	$Tips/VBox/OkButton.pressed.connect(_tips.hide)
 	_race.state_changed.connect(_on_state_changed)
 	_race.countdown.connect(_on_countdown)
 	_race.penalty_added.connect(_on_penalty_added)
@@ -44,6 +48,8 @@ func _on_state_changed(state: int) -> void:
 	_go_button.visible = state == _race.State.READY
 	var over: bool = state == _race.State.FINISHED or state == _race.State.DNF
 	_results.visible = over
+	_help_button.visible = over
+	_tips.hide()
 	if state == _race.State.READY or over:
 		_countdown.hide()
 	if state == _race.State.READY:
@@ -88,9 +94,10 @@ func _on_finished(time: float, hits: int, total: float) -> void:
 
 
 func _on_did_not_finish(time: float, hits: int, reason: String) -> void:
-	_result_title.text = "Did Not Finish"
+	_result_title.text = "Offcourse"
+	# The title already says it for leaving the paving; explain the other case.
 	_result_reason.text = reason
-	_result_reason.show()
+	_result_reason.visible = reason != "Off course"
 	_result_time.text = "Time   %.2f" % time
 	_result_hits.text = "Hits   %d  (DNF)" % hits
 	_result_total.text = "Total  DNF"

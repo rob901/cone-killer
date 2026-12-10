@@ -69,6 +69,7 @@ func _process(delta: float) -> bool:
 				print("THROTTLE: %.2f m/s^2   COAST: %.2f m/s^2   ratio=%.2f" % [_v1, _v1 - v2, (_v1 - v2) / _v1])
 			if _result or _t > 20.0:
 				print("STRAIGHT ON: %s (expect DNF 'Wrong side of a cone', hits >= 1)" % _result)
+				_check_results_panel()
 				_next_phase()
 		1:
 			if _t - _phase_start > 0.5 and _race.state == _race.State.READY:
@@ -171,3 +172,17 @@ func _check_layout() -> void:
 		_cones.size(), _course.gates.size(), length, closest_other, min_clear])
 	print("LAYOUT: racing line up to %.1f m from centre, cones up to %.1f m (paving half-width %.1f; need line < %.1f)" % [
 		line_off, cone_off, hw, hw - 1.5])
+
+
+## Results panel after a DNF: title, "?" button, and the tips popup.
+func _check_results_panel() -> void:
+	var hud := root.get_node("Main/HUD")
+	var help: Button = hud.get_node("HelpButton")
+	var tips: Control = hud.get_node("Tips")
+	var before := tips.visible
+	help.pressed.emit()
+	var opened := tips.visible
+	hud.get_node("Tips/VBox/OkButton").pressed.emit()
+	print("RESULTS PANEL: title='%s' hits='%s' total='%s' ? visible=%s tips hidden->open->closed=%s" % [
+		hud.get_node("Results/VBox/Title").text, hud.get_node("Results/VBox/Hits").text,
+		hud.get_node("Results/VBox/Total").text, help.visible, not before and opened and not tips.visible])

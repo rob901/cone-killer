@@ -17,7 +17,7 @@ The project began as an idea based on the slingshot-and-upgrades loop of Tiny Ri
 - **Cones.** Each course element is one standing cone (the turning point) plus a row of pointer cones lying down, with their tips aimed at the open side to drive through. Every cone is light and gets knocked away when hit; the car keeps going. The body and all four tyres count as contact.
 - **Penalties.** Each cone hit adds 2 seconds, once per cone per run. A red +2s flashes on screen.
 - **Finish.** Crossing the finish line stops the timer and the car. A results panel shows time, hits and total, with a Restart button. Reset (right edge) restarts at any time.
-- **Did Not Finish (DNF).** The run stops immediately if the car leaves the paved course (its centre crosses a white edge line) or passes a standing cone on the wrong side (the side away from where its pointers aim). The results panel says "Did Not Finish" with the reason, the time when the run stopped, "Hits N (DNF)" and "Total DNF".
+- **Did Not Finish (DNF).** The run stops immediately if the car leaves the paved course (its centre crosses a white edge line) or passes a standing cone on the wrong side (the side away from where its pointers aim). The results panel says "Offcourse" (plus "Wrong side of a cone" when that was the cause), the time when the run stopped, "Hits N (DNF)" and "Total DNF".
 - **Course.** About 800 m of 20 m-wide paved strip with white edge lines, on placeholder green ground: four 90-degree turns, a slalom on every straight, separate start and finish lines, no section crossing or running close to another. A clean run takes about 55 to 60 seconds.
 - **Screen.** Portrait only. Timer, hit count and speed at the top; Reset on the right edge; the lower part of the screen is the steering and throttle zone.
 
@@ -43,7 +43,7 @@ Godot 4 (currently 4.7.2) was chosen over Unity. It is free and small, and it st
 | Camera | Built | Smoothed chase camera from behind and above; physics interpolation for smooth motion on the 120 Hz screen |
 | Course | Built | Built in code from reusable pieces: slalom, turn and finish (`course.gd`). Produces the paved strip from a centre line, a gate per standing cone, and an ideal driving line used by the test autopilot |
 | Run state | Built | Ready → countdown → running → finished or DNF → restart (`race.gd`). DNF on leaving the paving or passing a cone on the wrong side |
-| UI and HUD | Grey-box | Timer, hit count, +2s flash, speed, GO, Reset, results panel (finish or Did Not Finish). Real menus come in Phase 6 |
+| UI and HUD | Grey-box | Timer, hit count, +2s flash, speed, best, GO, Reset, results panel (finish or Offcourse) with a "?" tips popup. Real menus come in Phase 6 |
 | Best times and save data | Built | Best total per course saved on the phone (`save_data.gd`); shown on the HUD and results panel |
 | Environment and art | Placeholder | Paved strip with edge lines and green placeholder ground in place; real surroundings in Phase 6 |
 | Audio and effects | Not started | Phase 6 |
