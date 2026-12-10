@@ -153,5 +153,5 @@ func _check_layout() -> void:
 			if d < min_clear:
 				min_clear = d
 				worst = p
-	print("LAYOUT: line length %.0f m; closest approach of non-adjacent parts %.1f m; cone nearest the line %.2f m at (%.1f, %.1f) (need > 0.8)" % [
+	print("LAYOUT: line length %.0f m; closest approach of non-adjacent parts %.1f m; cone nearest the line %.2f m at (%.1f, %.1f) (need > 0.9: tyre half-width 0.65 + cone base 0.22)" % [
 		length, closest_other, min_clear, worst.x, worst.y])

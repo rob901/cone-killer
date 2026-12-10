@@ -28,6 +28,10 @@ height = 0.2
 [sub_resource type="BoxShape3D" id="Shape_body"]
 size = Vector3(1, 0.35, 1.8)
 
+[sub_resource type="CylinderShape3D" id="Shape_tyre"]
+height = 0.2
+radius = 0.2
+
 [sub_resource type="BoxShape3D" id="Shape_cabin"]
 size = Vector3(0.8, 0.3, 0.8)
 
@@ -46,6 +50,22 @@ shape = SubResource("Shape_body")
 [node name="CabinShape" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.675, -0.2)
 shape = SubResource("Shape_cabin")
+
+[node name="TyreShapeFL" type="CollisionShape3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0.55, 0.28, 0.6)
+shape = SubResource("Shape_tyre")
+
+[node name="TyreShapeFR" type="CollisionShape3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.55, 0.28, 0.6)
+shape = SubResource("Shape_tyre")
+
+[node name="TyreShapeRL" type="CollisionShape3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0.55, 0.28, -0.6)
+shape = SubResource("Shape_tyre")
+
+[node name="TyreShapeRR" type="CollisionShape3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.55, 0.28, -0.6)
+shape = SubResource("Shape_tyre")
 
 [node name="Body" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
