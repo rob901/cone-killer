@@ -28,6 +28,8 @@ func _initialize() -> void:
 	var main: Node = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	_race = main.get_node("Race")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_save.cfg"))
+	_race.save = SaveData.new("user://test_save.cfg")  # keep real best times untouched
 	_car = main.get_node("Car")
 	_course = main.get_node("Course")
 	_race.penalty_added.connect(func(_hits):
@@ -82,6 +84,8 @@ func _process(delta: float) -> bool:
 			_autopilot()
 			if _result:
 				print("AUTOPILOT: %s (expect FINISHED, hits 0); max distance from racing line %.1f m" % [_result, _max_off])
+				print("BEST: new best=%s, saved best=%.2f (expect true, same as total)" % [_race.last_was_best, _race.best_time()])
+				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_save.cfg"))
 				return true
 			elif _t - _phase_start > 120.0:
 				print("AUTOPILOT TIMEOUT")

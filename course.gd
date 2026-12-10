@@ -17,6 +17,9 @@ extends Node3D
 
 signal finish_crossed(body: Node3D)
 
+## Key for this course's saved best time.
+@export var course_id := "course_1"
+
 @export var pointers_per_element := 4
 @export var pointer_spacing := 1.5
 ## Pointer cones count as hits too (autocross rule: any cone hit costs time).

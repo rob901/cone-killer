@@ -22,6 +22,13 @@ var elapsed := 0.0
 var hits := 0
 var _run_id := 0
 var dnf_reason := ""
+## Saved best times. Tests may swap in a SaveData with a different path
+## before the scene enters the tree.
+var save: SaveData
+## Set when a run finishes: whether it beat the saved best, and the best
+## before this run (INF if there was none).
+var last_was_best := false
+var previous_best := INF
 var _prev_pos := Vector2.ZERO
 var _hit_ids := {}  # instance ids of cones already penalised this run
 
@@ -30,8 +37,14 @@ var _hit_ids := {}  # instance ids of cones already penalised this run
 
 
 func _ready() -> void:
+	if save == null:
+		save = SaveData.new()
 	car.body_entered.connect(_on_car_body_entered)
 	course.finish_crossed.connect(_on_finish_crossed)
+
+
+func best_time() -> float:
+	return save.best_time(course.course_id)
 
 
 func total_time() -> float:
@@ -104,6 +117,8 @@ func _on_finish_crossed(body: Node3D) -> void:
 	if state != State.RUNNING or body != car:
 		return
 	car.stop_driving()
+	previous_best = best_time()
+	last_was_best = save.record_time(course.course_id, total_time())
 	_set_state(State.FINISHED)
 	finished.emit(elapsed, hits, total_time())
 

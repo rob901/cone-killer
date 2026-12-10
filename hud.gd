@@ -7,6 +7,7 @@ extends CanvasLayer
 @onready var _timer_label: Label = $TimerLabel
 @onready var _hits_label: Label = $HitsLabel
 @onready var _speed_label: Label = $SpeedLabel
+@onready var _best_label: Label = $BestLabel
 @onready var _countdown: Label = $CountdownLabel
 @onready var _hit_flash: Label = $HitFlash
 @onready var _go_button: Button = $GoButton
@@ -17,6 +18,7 @@ extends CanvasLayer
 @onready var _result_time: Label = $Results/VBox/Time
 @onready var _result_hits: Label = $Results/VBox/Hits
 @onready var _result_total: Label = $Results/VBox/Total
+@onready var _result_best: Label = $Results/VBox/Best
 @onready var _restart_button: Button = $Results/VBox/RestartButton
 
 
@@ -46,6 +48,8 @@ func _on_state_changed(state: int) -> void:
 		_countdown.hide()
 	if state == _race.State.READY:
 		_hits_label.text = ""
+		var best: float = _race.best_time()
+		_best_label.text = "Best  %.2f" % best if best < INF else ""
 
 
 func _on_countdown(text: String) -> void:
@@ -72,6 +76,15 @@ func _on_finished(time: float, hits: int, total: float) -> void:
 	_result_time.text = "Time   %.2f" % time
 	_result_hits.text = "Hits   %d  (+%d s)" % [hits, hits * _race.PENALTY_SECONDS]
 	_result_total.text = "Total  %.2f" % total
+	_result_best.remove_theme_color_override("font_color")
+	if _race.last_was_best:
+		_result_best.add_theme_color_override("font_color", Color(1, 0.84, 0.2))
+		if _race.previous_best < INF:
+			_result_best.text = "NEW BEST!  (was %.2f)" % _race.previous_best
+		else:
+			_result_best.text = "NEW BEST!"
+	else:
+		_result_best.text = "Best  %.2f" % _race.best_time()
 
 
 func _on_did_not_finish(time: float, hits: int, reason: String) -> void:
@@ -81,3 +94,6 @@ func _on_did_not_finish(time: float, hits: int, reason: String) -> void:
 	_result_time.text = "Time   %.2f" % time
 	_result_hits.text = "Hits   %d  (DNF)" % hits
 	_result_total.text = "Total  DNF"
+	_result_best.remove_theme_color_override("font_color")
+	var best: float = _race.best_time()
+	_result_best.text = "Best  %.2f" % best if best < INF else ""

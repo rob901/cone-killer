@@ -44,7 +44,7 @@ Godot 4 (currently 4.7.2) was chosen over Unity. It is free and small, and it st
 | Course | Built | Built in code from reusable pieces: slalom, turn and finish (`course.gd`). Produces the paved strip from a centre line, a gate per standing cone, and an ideal driving line used by the test autopilot |
 | Run state | Built | Ready → countdown → running → finished or DNF → restart (`race.gd`). DNF on leaving the paving or passing a cone on the wrong side |
 | UI and HUD | Grey-box | Timer, hit count, +2s flash, speed, GO, Reset, results panel (finish or Did Not Finish). Real menus come in Phase 6 |
-| Best times and save data | Not started | Phase 5 |
+| Best times and save data | Built | Best total per course saved on the phone (`save_data.gd`); shown on the HUD and results panel |
 | Environment and art | Placeholder | Paved strip with edge lines and green placeholder ground in place; real surroundings in Phase 6 |
 | Audio and effects | Not started | Phase 6 |
 
@@ -57,24 +57,28 @@ Each phase ends with a check (the gate) on the test phone. From Phase 2 on, ever
 | 1. Foundation | Godot set up on the laptop; a spinning cube on the phone | One-click deploy works | ✅ Done Dec 10 |
 | 2. Driving | Car on a flat floor; touch steering, chase camera | Driving feels fun, at 60 fps | ✅ Mostly done Dec 10; tuning to revisit |
 | 3. Timed course | Go, countdown, start and finish, timer, +2 s per hit, results, restart | One full timed run works, at 60 fps | ✅ Done Dec 10 |
-| **4. First course** | Autocross layout with cones on a paved strip; knockable cones; tyre contact; DNF rules | 60 fps through the full course, even after 10+ minutes of play | **Course built; heat test left** |
-| 5. Best times and save data | Best time per course saved on the phone; a "new best" moment on the results panel; settings saved | Best time survives closing and reopening the app, at 60 fps | Next |
+| 4. First course | Autocross layout with cones on a paved strip; knockable cones; tyre contact; DNF rules | 60 fps through the full course, even after 10+ minutes of play | ✅ Done Dec 10; 10-minute heat test still to do on the phone |
+| **5. Best times and save data** | Best time per course saved on the phone; best shown on the HUD; "NEW BEST!" on the results panel | Best time survives closing and reopening the app, at 60 fps | **Built; check on the phone** |
 | 6. Environment and polish | Real models (cones, car), course surroundings, sound, effects, menus and results screen | Ready to show people, at 60 fps with real art and effects | Later |
 
 Real art waits until the game is fun with grey boxes.
 
-### Phase 4: what's left
+### Phase 4: heat test (deferred)
 
-Play about 10 laps back to back (around 10 minutes) on the test phone. The gate passes if the FPS counter stays at 60 or above and the phone doesn't heat up enough to slow down. The phone currently runs at 120 fps; if heat becomes a problem, capping at 60 fps is one setting.
+Phase 4 moved on before its heat test. Play about 10 laps back to back (around 10 minutes) on the test phone. It passes if the FPS counter stays at 60 or above and the phone doesn't heat up enough to slow down. The phone currently runs at 120 fps; if heat becomes a problem, capping at 60 fps is one setting.
 
 The original Phase 4 scope (an oversized room with ramps) came from the earlier Tiny Ride idea and is dropped; ramps don't belong in autocross.
 
 ### Phase 5: best times and save data
 
-- Save the best time per course on the phone (Godot's ConfigFile in the user data folder).
-- Show the best time on the HUD and the results panel, and mark a new best.
-- Save settings that matter by then.
-- Decide whether to add targets per course (for example gold, silver and bronze times). See open questions.
+Built Dec 10:
+
+- The best total time (time plus penalties) per course is saved on the phone in a small file in the app's private storage (`save_data.gd`, Godot's ConfigFile). Only finished runs count; a DNF never sets a best.
+- The HUD shows "Best" under the speed once a best exists. The results panel shows "NEW BEST! (was …)" in gold when a run beats it, or the current best otherwise.
+
+To pass the gate on the phone: finish a run, close the app fully, reopen it, and check the best time is still shown.
+
+Not done yet: saving settings (there are none yet), and targets per course such as gold, silver and bronze times (see open questions).
 
 The earlier progression idea (distance score, coins, upgrades) came from the slingshot game and is dropped unless it comes back as a design choice.
 
@@ -112,6 +116,7 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 - **Headless tests:**
   - `godot --headless --fixed-fps 60 --script res://tests/drive_test.gd` checks the course layout (no crossings, cone clearance, everything on the paving), acceleration and coasting, a wrong-side DNF, an off-course DNF, restart, and a full autopilot run (clean run about 60.8 s, 0 hits).
   - `godot --headless --fixed-fps 60 --script res://tests/tire_hit_test.gd` checks that a cone clipped only by a tyre counts as a hit.
+  - `godot --headless --script res://tests/save_test.gd` checks best-time saving and reloading. Tests use their own save file and never touch real best times.
 - **Build for the phone:** `mkdir -p build`, then `godot --headless --export-debug "Android" build/cone-killer.apk`, then install it with `adb install -r`.
 
 ## Open questions
