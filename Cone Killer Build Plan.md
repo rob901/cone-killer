@@ -44,9 +44,9 @@ Godot 4 (currently 4.7.2) was chosen over Unity. It is free and small, and it st
 | Camera | Built | Smoothed chase camera from behind and above; physics interpolation for smooth motion on the 120 Hz screen |
 | Course generator | Built | `course_generator.gd` makes a route and per-leg element choices from a seed; `course.gd` builds cones, gates (passed in order) and a driving line from it, then checks the result with `validate()` and tries the next seed if anything is wrong. Element types are chosen per leg (only "slalom" so far), so new types slot in later |
 | Run state | Built | Ready → countdown → running → finished or DNF → restart (`race.gd`). DNF on leaving the lot, passing a cone on the wrong side, or finishing with one skipped |
-| UI and HUD | Grey-box | Timer, hit count, +2s flash, speed, best, GO, Reset, results panel (finish or Offcourse) with a "?" tips popup. Real menus come in Phase 6 |
+| UI and HUD | First style pass | Timer, hit count, +2s flash, speed, best, GO, Reset, results panel (finish or Offcourse) with a "?" tips popup. Styled with a project-wide theme (`ui_theme.tres`: bold condensed system font, dark translucent buttons, soft text shadows), a dark fade behind the timing area, dark panels with an orange top edge, and an orange GO pill. Real menus come later in Phase 6 |
 | Best times and save data | Built | Best total per course number (seed) saved on the phone (`save_data.gd`); shown on the HUD and results panel |
-| Environment and art | Placeholder | Paved strip with edge lines and green placeholder ground in place; real surroundings in Phase 6 |
+| Environment and art | Base look | Procedural sky with light haze, filmic tone mapping, warm sun with soft shadows. Weathered asphalt shader (`asphalt.gdshader`: patches, aggregate grain, tar-sealed cracks, detail fades with distance) and mown-grass shader (`grass.gdshader`); painted edge lines; glossy cones with black bases and a reflective band; metallic car paint and tinted glass. All procedural, no texture files. Still to come: car and cone models, surroundings |
 | Audio and effects | Not started | Phase 6 |
 
 ## Roadmap
@@ -60,7 +60,7 @@ Each phase ends with a check (the gate) on the test phone. From Phase 2 on, ever
 | 3. Timed course | Go, countdown, start and finish, timer, +2 s per hit, results, restart | One full timed run works, at 60 fps | ✅ Done Dec 10 |
 | 4. First course | Autocross layout with cones on a paved strip; knockable cones; tyre contact; DNF rules | 60 fps through the full course, even after 10+ minutes of play | ✅ Done Dec 10; 10-minute heat test still to do on the phone |
 | **5. Best times and save data** | Best time per course saved on the phone; best shown on the HUD; "NEW BEST!" on the results panel | Best time survives closing and reopening the app, at 60 fps | **Built; check on the phone** |
-| 6. Environment and polish | Real models (cones, car), course surroundings, sound, effects, menus and results screen | Ready to show people, at 60 fps with real art and effects | Later |
+| **6. Environment and polish** | Real models (cones, car), course surroundings, sound, effects, menus and results screen | Ready to show people, at 60 fps with real art and effects | **Started Dec 10: base look (lighting, surfaces, materials, HUD style); 119 fps on the phone** |
 
 Real art waits until the game is fun with grey boxes.
 
@@ -120,6 +120,7 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 - **Headless tests:**
   - `godot --headless --fixed-fps 60 --script res://tests/drive_test.gd` checks the course layout (no crossings, cone clearance, everything on the lot, gates passable in order), acceleration and coasting, the three DNF rules, restart, the sharpest corner and widest leg angle, and a full autopilot run on course #1 (clean run 38.9 s, 0 hits).
   - `godot --headless --fixed-fps 60 --script res://tests/tire_hit_test.gd` checks that a cone clipped only by a tyre counts as a hit.
+  - `godot --fixed-fps 60 --resolution 720x1544 --script res://tests/preview.gd -- /tmp/shot` (needs a window, not headless) saves screenshots of the ready screen, driving and the results panel, for checking the look on the laptop.
   - `godot --headless --fixed-fps 60 --script res://tests/generator_test.gd` builds 300 random courses and checks every one (valid layout, sharpest corner, same seed gives the same course), then drives 12 with the autopilot (all must finish with 0 hits). It also prints the gaps between standing cones along the driving line.
   - `godot --headless --fixed-fps 60 --script res://tests/launch_test.gd` checks launch timing: burnout 0.75×, perfect 1.25×, bogged and after-GO normal, and lifting ends the effect.
   - `godot --headless --script res://tests/save_test.gd` checks best-time saving and reloading. Tests use their own save file and never touch real best times.

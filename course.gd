@@ -80,9 +80,9 @@ var gates: Array[Dictionary] = []
 
 var _cones: Array[RigidBody3D] = []
 var _cone_starts: Array[Transform3D] = []
-var _cone_mat := _mat(Color(1.0, 0.42, 0.05))
-var _base_mat := _mat(Color(0.75, 0.3, 0.05))
-var _band_mat := _mat(Color(0.95, 0.95, 0.95))
+var _cone_mat := _mat(Color(1.0, 0.36, 0.04), 0.5)
+var _base_mat := _mat(Color(0.12, 0.12, 0.12), 0.8)
+var _band_mat := _mat(Color(0.95, 0.95, 0.95), 0.25)
 var _physics_mat := PhysicsMaterial.new()
 
 
@@ -230,7 +230,7 @@ func gate_result(i: int, from: Vector2, to: Vector2) -> int:
 
 
 func _build_layout() -> void:
-	_add_line(Vector2(0, 1.5), 0, Color.WHITE)
+	_add_line(Vector2(0, 1.5), 0, Color(0.68, 0.68, 0.66))
 	_line_point(route[0])
 	var leg_start: Vector2 = route[0]
 	for i in range(1, route.size() - 1):
@@ -351,7 +351,7 @@ func _turn(center: Vector2, radius: float, from_deg: float, to_deg: float) -> vo
 
 func _finish(at: Vector2, heading: float) -> void:
 	_line_point(at + _dir(heading) * 15.0)
-	_add_line(at, heading, Color(0.95, 0.95, 0.95))
+	_add_line(at, heading, Color(0.68, 0.68, 0.66))
 
 	var basis := Basis(Vector3.UP, deg_to_rad(heading))
 	var origin := Vector3(at.x, 0, at.y)
@@ -451,20 +451,19 @@ func _add_ground_and_lot() -> void:
 	var c := lot.get_center()
 	var ground := Vector2(lot.size.x + 300, lot.size.y + 300)
 	var g3 := Vector3(c.x, 0, c.y)
-	_add_static_box(Vector3(ground.x, 1, ground.y), g3 + Vector3(0, -0.5, 0), _mat(Color(0.47, 0.56, 0.4)))
-	var edge_mat := _mat(Color(0.75, 0.75, 0.7))
+	var grass := ShaderMaterial.new()
+	grass.shader = preload("res://grass.gdshader")
+	_add_static_box(Vector3(ground.x, 1, ground.y), g3 + Vector3(0, -0.5, 0), grass)
+	var edge_mat := _mat(Color(0.7, 0.7, 0.68), 0.9)
 	for x in [-ground.x / 2, ground.x / 2]:
 		_add_static_box(Vector3(1, 0.6, ground.y), g3 + Vector3(x, 0.3, 0), edge_mat, "barrier")
 	for z in [-ground.y / 2, ground.y / 2]:
 		_add_static_box(Vector3(ground.x, 0.6, 1), g3 + Vector3(0, 0.3, z), edge_mat, "barrier")
 
 	var paving := ShaderMaterial.new()
-	paving.shader = preload("res://grid.gdshader")
-	paving.set_shader_parameter("base_color", Color(0.62, 0.63, 0.62))
-	paving.set_shader_parameter("line_color", Color(0.56, 0.57, 0.56))
-	paving.set_shader_parameter("cell_size", 10.0)
+	paving.shader = preload("res://asphalt.gdshader")
 	_add_flat(lot, 0.004, paving)
-	var white := _mat(Color(0.95, 0.95, 0.95))
+	var white := _mat(Color(0.68, 0.68, 0.66), 0.7)
 	var w := 0.4
 	_add_flat(Rect2(lot.position.x, lot.position.y, w, lot.size.y), 0.008, white)
 	_add_flat(Rect2(lot.end.x - w, lot.position.y, w, lot.size.y), 0.008, white)
@@ -535,7 +534,8 @@ func _dir(heading_deg: float) -> Vector2:
 	return Vector2(sin(a), cos(a))
 
 
-func _mat(color: Color) -> StandardMaterial3D:
+func _mat(color: Color, roughness := 1.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
+	mat.roughness = roughness
 	return mat
