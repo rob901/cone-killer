@@ -6,7 +6,7 @@ extends VehicleBody3D
 signal was_reset
 
 ## Top speed in metres per second.
-@export var max_speed := 15.0
+@export var max_speed := 22.0
 ## Engine force per rear wheel while the throttle is held (2 x 600 / 100 kg ~ 12 m/s^2).
 @export var accel_force := 600.0
 ## Slow-down force with no throttle, as a fraction of accel_force. Rolling
@@ -19,7 +19,7 @@ signal was_reset
 ## How fast the wheels turn toward the target angle (radians per second).
 @export var steer_rate := 3.0
 ## Drag distance for full lock, as a fraction of screen width.
-@export var full_lock_drag := 0.25
+@export var full_lock_drag := 0.4
 ## Touches that start below this fraction of screen height steer the car.
 @export var steer_zone_top := 0.4
 

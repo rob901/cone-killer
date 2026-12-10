@@ -1,11 +1,13 @@
 extends SceneTree
 ## Headless check for the course and run logic:
 ##   godot --headless --fixed-fps 60 --script res://tests/drive_test.gd
-## Layout: racing line never crosses itself, cones clear of it, and the line
-##   and all cones lie on the paved strip.
-## 0) Throttle 1 s, lift 1 s (coast ~half accel), then straight on into the
-##    first slalom: cone hit + DNF "Wrong side of a cone".
-## 1) Restart, steer hard left off the paving: DNF "Off course".
+## Layout: racing line never crosses itself, cones clear of it, line and
+##   cones on the lot, and each gate lies ahead of the previous one.
+## Rules (direct checks): off the lot, wrong side of a gate, finishing with a
+##   gate skipped -> "Missed a cone".
+## 0) Throttle 1 s, lift 1 s (coast ~half accel), then straight on: the route
+##    turns away, so this must end in a DNF.
+## 1) (skipped: off course is checked directly above)
 ## 2) Restart, autopilot along the racing line: finish, 0 hits, no DNF.
 
 var _race: Node
@@ -60,25 +62,21 @@ func _process(delta: float) -> bool:
 				_go_time = _t
 			var since_go := _t - _go_time if _go_time >= 0 else -1.0
 			_car.override_steer = 0.0
-			_car.override_throttle = not (since_go >= 1.0 and since_go < 2.0)
+			# Press after GO (a normal launch), lift 1-2 s after GO.
+			_car.override_throttle = since_go >= 0.0 and not (since_go >= 1.0 and since_go < 2.0)
 			if since_go >= 1.0 and _v1 == 0.0:
 				_v1 = _car.forward_speed()
 			if since_go >= 2.0 and not _checked_coast:
 				_checked_coast = true
 				var v2: float = _car.forward_speed()
 				print("THROTTLE: %.2f m/s^2   COAST: %.2f m/s^2   ratio=%.2f" % [_v1, _v1 - v2, (_v1 - v2) / _v1])
-			if _result or _t > 20.0:
-				print("STRAIGHT ON: %s (expect DNF 'Wrong side of a cone', hits >= 1)" % _result)
+			if _result or _t > 45.0:
+				print("STRAIGHT ON: %s (expect a DNF)" % _result)
 				_check_results_panel()
 				_next_phase()
 		1:
-			if _t - _phase_start > 0.5 and _race.state == _race.State.READY:
-				_race.start()
-			_car.override_throttle = true
-			_car.override_steer = -1.0 if _t - _phase_start > 1.8 else 0.0  # hard screen-left
-			if _result or _t - _phase_start > 15.0:
-				print("HARD LEFT: %s (expect DNF 'Off course', hits 0)" % _result)
-				_next_phase()
+			_check_rules()
+			_next_phase()
 		2:
 			if _t - _phase_start > 0.5 and _race.state == _race.State.READY:
 				_race.start()
@@ -122,7 +120,7 @@ func _autopilot() -> void:
 	var angle := Vector3(fwd.x, 0, fwd.z).signed_angle_to(to, Vector3.UP)
 	# Positive angle = target toward +X of heading = screen-left = negative input.
 	_car.override_steer = clampf(-angle * 3.0, -1.0, 1.0)
-	_car.override_throttle = speed < (13.0 if absf(angle) < 0.15 else 9.0)
+	_car.override_throttle = speed < (18.0 if absf(angle) < 0.15 else 11.0)
 
 
 func _point_along(line: PackedVector2Array, pos: Vector2, dist: float) -> Vector2:
@@ -147,31 +145,72 @@ func _max_cone_moved() -> float:
 
 func _check_layout() -> void:
 	var line: PackedVector2Array = _course.racing_line
+	var lot: Rect2 = _course.lot
 	var length := 0.0
 	var closest_other := INF
+	var line_margin := INF
+	var along := [0.0]  # distance along the line at each point
+	for i in line.size() - 1:
+		along.append(along[i] + line[i].distance_to(line[i + 1]))
 	for i in line.size() - 1:
 		length += line[i].distance_to(line[i + 1])
-		for j in range(i + 3, line.size() - 1):
+		line_margin = minf(line_margin, _edge_margin(lot, line[i]))
+		for j in range(i + 2, line.size() - 1):
 			if Geometry2D.segment_intersects_segment(line[i], line[i + 1], line[j], line[j + 1]) != null:
 				print("LAYOUT FAIL: segment %d crosses segment %d" % [i, j])
+			if along[j] - along[i + 1] < 60.0:
+				continue  # nearby along the route: not a separate part of the course
 			for p in [line[j], line[j + 1]]:
 				closest_other = minf(closest_other, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])))
 	var min_clear := INF
-	var cone_off := 0.0
+	var cone_margin := INF
 	for c in _cone_starts:
 		var p := Vector2(c.x, c.z)
-		cone_off = maxf(cone_off, _course.distance_from_centre(p))
+		cone_margin = minf(cone_margin, _edge_margin(lot, p))
 		for i in line.size() - 1:
 			min_clear = minf(min_clear, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])))
-	var line_off := 0.0
+	# Walk the racing line: every gate must be crossed, in order, on its open side.
+	var next := 0
+	var wrong := 0
 	for i in line.size() - 1:
-		for k in 11:
-			line_off = maxf(line_off, _course.distance_from_centre(line[i].lerp(line[i + 1], k / 10.0)))
-	var hw: float = _course.surface_half_width
-	print("LAYOUT: %d cones, %d gates; line %.0f m; non-adjacent parts >= %.1f m apart; cone nearest line %.2f m (need > 0.9)" % [
-		_cones.size(), _course.gates.size(), length, closest_other, min_clear])
-	print("LAYOUT: racing line up to %.1f m from centre, cones up to %.1f m (paving half-width %.1f; need line < %.1f)" % [
-		line_off, cone_off, hw, hw - 1.5])
+		for k in 20:
+			var a := line[i].lerp(line[i + 1], k / 20.0)
+			var b := line[i].lerp(line[i + 1], (k + 1) / 20.0)
+			if next < _course.gates.size():
+				var r: int = _course.gate_result(next, a, b)
+				if r == 1:
+					next += 1
+				elif r == -1:
+					wrong += 1
+	var xs := []
+	for p in line:
+		xs.append(p.x)
+	print("LAYOUT: %d cones, %d gates; line %.0f m, swings x %.0f..%.0f; parts 60+ m apart along the route are >= %.1f m apart; cone nearest line %.2f m (need > 0.9)" % [
+		_cones.size(), _course.gates.size(), length, xs.min(), xs.max(), closest_other, min_clear])
+	print("LAYOUT: line >= %.1f m from lot edge, cones >= %.1f m; racing line passes %d/%d gates in order, %d wrong side (expect all, 0)" % [
+		line_margin, cone_margin, next, _course.gates.size(), wrong])
+
+
+func _edge_margin(r: Rect2, p: Vector2) -> float:
+	return minf(minf(p.x - r.position.x, r.end.x - p.x), minf(p.y - r.position.y, r.end.y - p.y))
+
+
+## The three DNF rules, checked directly.
+func _check_rules() -> void:
+	var lot: Rect2 = _course.lot
+	var off_ok: bool = _course.is_off_course(Vector2(lot.end.x + 1, 100)) and not _course.is_off_course(lot.get_center())
+	var g: Dictionary = _course.gates[0]
+	var before: Vector2 = g.cone - g.travel * 2.0
+	var after: Vector2 = g.cone + g.travel * 2.0
+	var open_ok: bool = _course.gate_result(0, before + g.open * 3, after + g.open * 3) == 1
+	var wrong_ok: bool = _course.gate_result(0, before - g.open * 3, after - g.open * 3) == -1
+	# Reach the finish with no gates passed -> "Missed a cone".
+	_race.start()
+	_race._run_id += 1  # cancel the countdown; drive state by hand
+	_race.state = _race.State.RUNNING
+	_race._on_finish_crossed(_car)
+	print("RULES: off lot=%s, open side passes=%s, closed side=wrong=%s, finish with gates skipped -> '%s' (expect true, true, true, 'Missed a cone')" % [
+		off_ok, open_ok, wrong_ok, _race.dnf_reason])
 
 
 ## Results panel after a DNF: title, "?" button, and the tips popup.

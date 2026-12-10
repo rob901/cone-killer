@@ -18,8 +18,8 @@ The project began as an idea based on the slingshot-and-upgrades loop of Tiny Ri
 - **Cones.** Each course element is one standing cone (the turning point) plus a row of pointer cones lying down, with their tips aimed at the open side to drive through. Every cone is light and gets knocked away when hit; the car keeps going. The body and all four tyres count as contact.
 - **Penalties.** Each cone hit adds 2 seconds, once per cone per run. A red +2s flashes on screen.
 - **Finish.** Crossing the finish line stops the timer and the car. A results panel shows time, hits and total, with a Restart button. Reset (right edge) restarts at any time.
-- **Did Not Finish (DNF).** The run stops immediately if the car leaves the paved course (its centre crosses a white edge line) or passes a standing cone on the wrong side (the side away from where its pointers aim). The results panel says "Offcourse" (plus "Wrong side of a cone" when that was the cause), the time when the run stopped, "Hits N (DNF)" and "Total DNF".
-- **Course.** About 800 m of 20 m-wide paved strip with white edge lines, on placeholder green ground: four 90-degree turns, a slalom on every straight, separate start and finish lines, no section crossing or running close to another. A clean run takes about 55 to 60 seconds.
+- **Did Not Finish (DNF).** The run stops immediately if the car leaves the paved lot (its centre crosses a white edge line), passes a standing cone on the wrong side (the side away from where its pointers aim), or reaches the finish having skipped a standing cone (standing cones must be passed in order). The results panel says "Offcourse" (plus "Wrong side of a cone" or "Missed a cone" when that was the cause), the time when the run stopped, "Hits N (DNF)" and "Total DNF".
+- **Course.** A wide open paved lot (130 × 460 m) with white edge lines, on placeholder green ground. The route zigzags across the lot, swinging about 72 m from side to side through roughly 90-degree turns, with a slalom on two of the diagonal runs; it never crosses itself. Turns are marked by standing cones on the inside with pointers aimed outward. About 540 m; the test autopilot's clean run is 29.5 s.
 - **Screen.** Portrait only. Timer, hit count and speed at the top; Reset on the right edge; the lower part of the screen is the steering and throttle zone.
 
 ## Engine: Godot 4
@@ -39,11 +39,11 @@ Godot 4 (currently 4.7.2) was chosen over Unity. It is free and small, and it st
 
 | System | Status | Notes |
 | --- | --- | --- |
-| Physics | Built | VehicleBody3D car (100 kg), raycast wheels plus a collider per tyre; cones are 1.5 kg rigid bodies |
-| Vehicle controller | Built | Hold to accelerate, drag to steer, lift to coast (coast force = 0.5 × engine force). Less steering at top speed. Launch multiplier for the held press at GO. Brakes and boost to come |
+| Physics | Built | VehicleBody3D car (100 kg, top speed 22 m/s ≈ 80 km/h), raycast wheels plus a collider per tyre; cones are 1.5 kg rigid bodies |
+| Vehicle controller | Built | Hold to accelerate, drag to steer (full lock = a drag of 40% of the screen width), lift to coast (coast force = 0.5 × engine force). Less steering at top speed. Launch multiplier for the held press at GO. Brakes and boost to come |
 | Camera | Built | Smoothed chase camera from behind and above; physics interpolation for smooth motion on the 120 Hz screen |
-| Course | Built | Built in code from reusable pieces: slalom, turn and finish (`course.gd`). Produces the paved strip from a centre line, a gate per standing cone, and an ideal driving line used by the test autopilot |
-| Run state | Built | Ready → countdown → running → finished or DNF → restart (`race.gd`). DNF on leaving the paving or passing a cone on the wrong side |
+| Course | Built | Built in code (`course.gd`) from a list of route corners: each corner is rounded into a turn marked with cones; chosen legs get a slalom. Produces a gate per standing cone (passed in order) and an ideal driving line used by the test autopilot |
+| Run state | Built | Ready → countdown → running → finished or DNF → restart (`race.gd`). DNF on leaving the lot, passing a cone on the wrong side, or finishing with one skipped |
 | UI and HUD | Grey-box | Timer, hit count, +2s flash, speed, best, GO, Reset, results panel (finish or Offcourse) with a "?" tips popup. Real menus come in Phase 6 |
 | Best times and save data | Built | Best total per course saved on the phone (`save_data.gd`); shown on the HUD and results panel |
 | Environment and art | Placeholder | Paved strip with edge lines and green placeholder ground in place; real surroundings in Phase 6 |
@@ -100,7 +100,7 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 - Camera tuning: higher and tilted further down to show more of the course ahead.
 - A ghost car replaying your best run (the course already produces a driving line).
 - More cars with different handling.
-- Re-tuning steering and speed now that there is a real course.
+- Further tuning of speed, steering and the course layout after playing the wide-lot course (first wave done Dec 10: top speed 15 → 22 m/s, full-lock drag 25% → 40% of screen width, road-style course replaced by a zigzag across an open lot).
 
 ## Android-specific concerns
 
@@ -117,7 +117,7 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 - **Tools on the laptop:** Godot 4.7.2, OpenJDK 17 (Homebrew), the Android SDK from Android Studio. Use the Android SDK's `adb` (`~/Library/Android/sdk/platform-tools`).
 - **Live tuning:** use Remote Deploy in the Godot editor; changes made in the editor show up on the phone while the game runs. Save (Cmd+S) to keep them.
 - **Headless tests:**
-  - `godot --headless --fixed-fps 60 --script res://tests/drive_test.gd` checks the course layout (no crossings, cone clearance, everything on the paving), acceleration and coasting, a wrong-side DNF, an off-course DNF, restart, and a full autopilot run (clean run about 60.8 s, 0 hits).
+  - `godot --headless --fixed-fps 60 --script res://tests/drive_test.gd` checks the course layout (no crossings, cone clearance, everything on the lot, gates passable in order), acceleration and coasting, the three DNF rules, restart, and a full autopilot run (clean run 29.5 s, 0 hits).
   - `godot --headless --fixed-fps 60 --script res://tests/tire_hit_test.gd` checks that a cone clipped only by a tyre counts as a hit.
   - `godot --headless --fixed-fps 60 --script res://tests/launch_test.gd` checks launch timing: burnout 0.75×, perfect 1.25×, bogged and after-GO normal, and lifting ends the effect.
   - `godot --headless --script res://tests/save_test.gd` checks best-time saving and reloading. Tests use their own save file and never touch real best times.

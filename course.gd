@@ -1,25 +1,22 @@
 extends Node3D
-## Phase 4 autocross course, built from cone elements on a paved strip.
-##
-## The paved strip (white edge lines) is the designated driving space; outside
-## it is placeholder ground for later scenery. Leaving the strip, or passing a
-## standing cone on its closed side, is a DNF (race.gd asks is_off_course()
-## and crossed_wrong_side()).
+## Autocross course on a wide open paved lot, built from cone elements.
 ##
 ## An element is one standing cone (the turning point you drive around) plus a
 ## row of pointer cones lying down, tips aimed at the open side you drive
 ## through. All cones are light rigid bodies that get knocked away; hits are
 ## penalised by race.gd via the "obstacle" group.
 ##
-## Coordinates: Vector2(x, z) on the ground. Headings/directions are in degrees,
-## 0 = +Z (the car's starting direction), 90 = +X, -90 = -X, 180 = -Z.
-## The layout is built in _build_layout(), in the order it is driven.
+## The route zigzags across the lot. Each standing cone is a gate that must be
+## passed, in order, on its open side. race.gd asks is_off_course() (car centre
+## outside the lot) and gate_result() each physics step.
+##
+## Coordinates: Vector2(x, z) on the ground. The car starts at (0, 0) heading
+## +Z. The layout is built in _build_layout(), in driving order.
 
 signal finish_crossed(body: Node3D)
 
 ## Key for this course's saved best time.
-@export var course_id := "course_1"
-
+@export var course_id := "course_2"
 @export var pointers_per_element := 4
 @export var pointer_spacing := 1.5
 ## Pointer cones count as hits too (autocross rule: any cone hit costs time).
@@ -27,21 +24,31 @@ signal finish_crossed(body: Node3D)
 @export var cone_mass := 1.5
 ## 1.0 = half real-cone size, matching the half-scale car.
 @export var cone_scale := 1.4
-## Half the width of the paved strip, measured from the course centre line.
-@export var surface_half_width := 10.0
+## The paved lot: x, z of its corner, then width (x) and length (z).
+@export var lot := Rect2(-65, -20, 130, 460)
+## Radius of the driving line through each corner of the zigzag.
+@export var corner_radius := 18.0
 ## A car whose centre crosses a gate line more than this far on the closed
-## side of the standing cone has gone the wrong way round it.
+## side of the standing cone has gone the wrong way round it...
 @export var wrong_side_margin := 0.5
-@export var ground_center := Vector2(0, 170)
-@export var ground_size := Vector2(500, 600)
+## ...unless it's further than this from the cone (then it's elsewhere on the
+## lot, not at this gate).
+@export var gate_reach := 15.0
+
+## Corners of the route, in driving order: start, zigzag apexes, finish.
+const ROUTE := [
+	Vector2(0, 0), Vector2(0, 30), Vector2(42, 95), Vector2(-42, 165),
+	Vector2(42, 235), Vector2(-42, 305), Vector2(0, 370), Vector2(0, 410),
+]
+## Which straight legs (index into ROUTE, leg i runs ROUTE[i] -> ROUTE[i+1]) get a slalom.
+const SLALOM_LEGS := [2, 4]
 
 ## Ideal driving line through the course, in driving order. Used by the
 ## headless test's autopilot (and later possibly a ghost car).
 var racing_line := PackedVector2Array()
-## Centre line of the paved strip, in driving order.
-var centre_line := PackedVector2Array()
-## One gate per standing cone: {cone, open, travel} (Vector2s). The car must
-## cross the line through the cone on the `open` side, moving along `travel`.
+## One gate per standing cone, in driving order: {cone, open, travel}
+## (Vector2s). Pass it by crossing the line through the cone, moving along
+## `travel`, on the `open` side.
 var gates: Array[Dictionary] = []
 
 var _cones: Array[RigidBody3D] = []
@@ -54,110 +61,110 @@ var _physics_mat := PhysicsMaterial.new()
 
 func _ready() -> void:
 	_physics_mat.bounce = 0.2
-	_add_ground()
+	_add_ground_and_lot()
 	_build_layout()
-	_add_surface()
-
-
-## Distance from `p` to the nearest point on the course centre line.
-func distance_from_centre(p: Vector2) -> float:
-	var best := INF
-	for i in centre_line.size() - 1:
-		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, centre_line[i], centre_line[i + 1])))
-	return best
 
 
 func is_off_course(p: Vector2) -> bool:
-	return distance_from_centre(p) > surface_half_width
+	return not lot.has_point(p)
 
 
-## True if moving from `from` to `to` crossed a gate on the wrong side of its
-## standing cone (going the wrong way round it).
-func crossed_wrong_side(from: Vector2, to: Vector2) -> bool:
-	for g in gates:
-		var before: float = (from - g.cone).dot(g.travel)
-		var after: float = (to - g.cone).dot(g.travel)
-		if before < 0.0 and after >= 0.0:
-			var side: float = (to - g.cone).dot(g.open)
-			if absf(side) < surface_half_width + 2.0 and side < -wrong_side_margin:
-				return true
-	return false
+## Result of moving from `from` to `to` for gate i: 1 = passed on the open
+## side, -1 = went the wrong way round the cone, 0 = hasn't crossed it.
+func gate_result(i: int, from: Vector2, to: Vector2) -> int:
+	var g: Dictionary = gates[i]
+	var before: float = (from - g.cone).dot(g.travel)
+	var after: float = (to - g.cone).dot(g.travel)
+	if not (before < 0.0 and after >= 0.0):
+		return 0
+	var side: float = (to - g.cone).dot(g.open)
+	if side >= -wrong_side_margin:
+		return 1
+	if side > -gate_reach:
+		return -1
+	return 0
 
 
 func _build_layout() -> void:
 	_add_line(Vector2(0, 1.5), 0, Color.WHITE)
-	racing_line.append(Vector2(0, 0))
-	centre_line.append(Vector2(0, -15))
+	_line_point(ROUTE[0])
+	var leg_start: Vector2 = ROUTE[0]
+	for i in range(1, ROUTE.size() - 1):
+		var f := _fillet(ROUTE[i - 1], ROUTE[i], ROUTE[i + 1], corner_radius)
+		_leg(leg_start, f.t1, i - 1 in SLALOM_LEGS)
+		_turn(f.center, corner_radius, f.from_deg, f.to_deg)
+		leg_start = f.t2
+	var last: Vector2 = ROUTE[ROUTE.size() - 1]
+	_leg(leg_start, last, false)
+	_finish(last, rad_to_deg(atan2(last.x - leg_start.x, last.y - leg_start.y)))
 
-	# 1. Start straight heading +Z, slalom.
-	_slalom(Vector2(0, 40), 0, 4, 30)
-	_straight_point(Vector2(0, 160))
-	# 2. 90° right, onto heading -X.
-	_turn(Vector2(-25, 170), 25, 0, 90)
-	# 3. Straight heading -X, slalom.
-	_slalom(Vector2(-55, 195), -90, 3, 25)
-	# 4. 90° left, onto heading +Z.
-	_turn(Vector2(-130, 220), 25, 270, 180)
-	# 5. Straight heading +Z, slalom.
-	_slalom(Vector2(-155, 245), 0, 2, 30)
-	# 6. 90° left, onto heading +X.
-	_turn(Vector2(-130, 300), 25, 180, 90)
-	# 7. Long straight heading +X, slalom.
-	_slalom(Vector2(-100, 325), 90, 4, 30)
-	_straight_point(Vector2(30, 325))
-	# 8. 90° left, onto heading -Z.
-	_turn(Vector2(40, 300), 25, 90, 0)
-	# 9. Final straight heading -Z, slalom, finish.
-	_slalom(Vector2(65, 270), 180, 2, 30)
-	_finish(Vector2(65, 200), 180)
+
+## Rounds the corner at `apex` (between the legs from `prev` and to `next`)
+## with an arc of `radius`: returns its centre, start/end angles (degrees,
+## measured from centre, 0 = +X, 90 = +Z) and tangent points t1, t2.
+func _fillet(prev: Vector2, apex: Vector2, next: Vector2, radius: float) -> Dictionary:
+	var d1 := (apex - prev).normalized()
+	var d2 := (next - apex).normalized()
+	var turn := d1.angle_to(d2)
+	var t := radius * tan(absf(turn) / 2.0)
+	var t1 := apex - d1 * t
+	var center := t1 + Vector2(-d1.y, d1.x) * signf(turn) * radius
+	var from := rad_to_deg((t1 - center).angle())
+	return {"center": center, "t1": t1, "t2": apex + d2 * t,
+		"from_deg": from, "to_deg": from + rad_to_deg(turn)}
+
+
+## A straight leg from a to b, optionally with a 3-element slalom in the middle.
+func _leg(a: Vector2, b: Vector2, slalom: bool) -> void:
+	var length := a.distance_to(b)
+	if slalom and length > 50.0:
+		var d := (b - a) / length
+		var gap := 18.0
+		_slalom(a + d * (length / 2.0 - gap), rad_to_deg(atan2(d.x, d.y)), 3, gap)
+	_line_point(b)
+
+
+## Adds a point to the racing line, skipping exact repeats (a leg ends where
+## the next turn starts).
+func _line_point(p: Vector2) -> void:
+	if racing_line.is_empty() or racing_line[racing_line.size() - 1].distance_to(p) > 0.01:
+		racing_line.append(p)
 
 
 ## Elements alternating either side of a straight line: `count` elements from
-## `first`, `gap` metres apart, along `heading`. The first one opens to the
-## right of the direction of travel.
-## A point on a straight section: on both the racing line and the centre line.
-func _straight_point(p: Vector2) -> void:
-	racing_line.append(p)
-	centre_line.append(p)
-
-
+## `first`, `gap` metres apart, along `heading` (degrees, 0 = +Z, 90 = +X).
+## The first one opens to the driver's right.
 func _slalom(first: Vector2, heading: float, count: int, gap: float) -> void:
 	var fwd := _dir(heading)
 	var right := Vector2(-fwd.y, fwd.x)  # driver's right (screen right)
 	for i in count:
 		var open := right if i % 2 == 0 else -right
 		var at := first + fwd * gap * i
-		# Standing cone 1 m to the open side, so its pointers cross the centre
-		# line and you have to weave.
+		# Standing cone 1 m to the open side, so its pointers cross the line
+		# and you have to weave.
 		_add_element(at + open, open, fwd)
-		racing_line.append(at + open * 3.5)
-		centre_line.append(at)
+		_line_point(at + open * 3.5)
 
 
 ## A constant-radius turn of the driving line around `center`, from angle
-## `from_deg` to `to_deg` (angles of the offset from centre, in the x/z plane,
-## 0 = +X, 90 = +Z). Elements sit 3 m inside the line, opening outward.
+## `from_deg` to `to_deg` (0 = +X, 90 = +Z). Elements sit 3 m inside the
+## line, about every 45°, opening outward.
 func _turn(center: Vector2, radius: float, from_deg: float, to_deg: float) -> void:
 	var sweep := 1.0 if to_deg > from_deg else -1.0
-	var steps := maxi(2, roundi(absf(to_deg - from_deg) / 45.0))
+	var steps := maxi(1, roundi(absf(to_deg - from_deg) / 45.0))
 	for i in steps + 1:
 		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / steps))
 		var radial := Vector2(cos(a), sin(a))
 		var travel := Vector2(-radial.y, radial.x) * sweep
 		_add_element(center + radial * (radius - 3.0), radial, travel)
-		racing_line.append(center + radial * radius)
-	# Centre line of the paved strip: 2 m inside the driving line, every 10°.
 	var fine := maxi(2, roundi(absf(to_deg - from_deg) / 10.0))
 	for i in fine + 1:
 		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / fine))
-		centre_line.append(center + Vector2(cos(a), sin(a)) * (radius - 2.0))
+		_line_point(center + Vector2(cos(a), sin(a)) * radius)
 
 
 func _finish(at: Vector2, heading: float) -> void:
-	racing_line.append(at)
-	racing_line.append(at + _dir(heading) * 15.0)
-	centre_line.append(at)
-	centre_line.append(at + _dir(heading) * 40.0)  # run-off after the finish
+	_line_point(at + _dir(heading) * 15.0)
 	_add_line(at, heading, Color(0.95, 0.95, 0.95))
 
 	var basis := Basis(Vector3.UP, deg_to_rad(heading))
@@ -251,68 +258,45 @@ func _add_cone(xform: Transform3D, penalized: bool) -> void:
 	_cone_starts.append(body.transform)
 
 
-## Placeholder ground outside the course (scenery comes in Phase 6), with a
-## low barrier at the far edge so the car can't drive off the world.
-func _add_ground() -> void:
-	var c := Vector3(ground_center.x, 0, ground_center.y)
-	_add_static_box(Vector3(ground_size.x, 1, ground_size.y), c + Vector3(0, -0.5, 0), _mat(Color(0.47, 0.56, 0.4)))
+## Green placeholder ground (scenery comes in Phase 6), the paved lot on top
+## with white edge lines, and a low barrier far out so the car can't drive off
+## the world.
+func _add_ground_and_lot() -> void:
+	var c := lot.get_center()
+	var ground := Vector2(lot.size.x + 300, lot.size.y + 300)
+	var g3 := Vector3(c.x, 0, c.y)
+	_add_static_box(Vector3(ground.x, 1, ground.y), g3 + Vector3(0, -0.5, 0), _mat(Color(0.47, 0.56, 0.4)))
 	var edge_mat := _mat(Color(0.75, 0.75, 0.7))
-	var hx := ground_size.x / 2
-	var hz := ground_size.y / 2
-	for x in [-hx, hx]:
-		_add_static_box(Vector3(1, 0.6, ground_size.y), c + Vector3(x, 0.3, 0), edge_mat, "barrier")
-	for z in [-hz, hz]:
-		_add_static_box(Vector3(ground_size.x, 0.6, 1), c + Vector3(0, 0.3, z), edge_mat, "barrier")
+	for x in [-ground.x / 2, ground.x / 2]:
+		_add_static_box(Vector3(1, 0.6, ground.y), g3 + Vector3(x, 0.3, 0), edge_mat, "barrier")
+	for z in [-ground.y / 2, ground.y / 2]:
+		_add_static_box(Vector3(ground.x, 0.6, 1), g3 + Vector3(0, 0.3, z), edge_mat, "barrier")
 
-
-## The paved strip along the centre line, plus white edge lines. Visual only:
-## it sits a few mm above the ground, which provides the collision.
-func _add_surface() -> void:
 	var paving := ShaderMaterial.new()
 	paving.shader = preload("res://grid.gdshader")
 	paving.set_shader_parameter("base_color", Color(0.62, 0.63, 0.62))
 	paving.set_shader_parameter("line_color", Color(0.56, 0.57, 0.56))
 	paving.set_shader_parameter("cell_size", 10.0)
-	_add_strip(-surface_half_width, surface_half_width, 0.004, paving)
+	_add_flat(lot, 0.004, paving)
 	var white := _mat(Color(0.95, 0.95, 0.95))
-	_add_strip(-surface_half_width, -surface_half_width + 0.3, 0.008, white)
-	_add_strip(surface_half_width - 0.3, surface_half_width, 0.008, white)
+	var w := 0.4
+	_add_flat(Rect2(lot.position.x, lot.position.y, w, lot.size.y), 0.008, white)
+	_add_flat(Rect2(lot.end.x - w, lot.position.y, w, lot.size.y), 0.008, white)
+	_add_flat(Rect2(lot.position.x, lot.position.y, lot.size.x, w), 0.008, white)
+	_add_flat(Rect2(lot.position.x, lot.end.y - w, lot.size.x, w), 0.008, white)
 
 
-## A flat ribbon following the centre line, between sideways offsets `a` and
-## `b` from it (metres; the sign picks the side), at height `y`.
-func _add_strip(a: float, b: float, y: float, mat: Material) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_normal(Vector3.UP)
-	var prev_a := Vector3.ZERO
-	var prev_b := Vector3.ZERO
-	for i in centre_line.size():
-		var n := _miter(i)
-		var pa := Vector3(centre_line[i].x + n.x * a, y, centre_line[i].y + n.y * a)
-		var pb := Vector3(centre_line[i].x + n.x * b, y, centre_line[i].y + n.y * b)
-		if i > 0:
-			for v in [prev_a, pa, prev_b, prev_b, pa, pb]:
-				st.add_vertex(v)
-		prev_a = pa
-		prev_b = pb
+## A flat, collision-free rectangle (x/z) at height y.
+func _add_flat(r: Rect2, y: float, mat: Material) -> void:
+	var plane := PlaneMesh.new()
+	plane.size = r.size
 	var m := MeshInstance3D.new()
-	m.mesh = st.commit()
+	m.mesh = plane
 	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var c := r.get_center()
+	m.position = Vector3(c.x, y, c.y)
 	add_child(m)
-
-
-## Sideways offset direction at centre-line point i, lengthened at corners so
-## the strip keeps its width through bends.
-func _miter(i: int) -> Vector2:
-	var line := centre_line
-	var d_in := (line[i] - line[i - 1]).normalized() if i > 0 else (line[1] - line[0]).normalized()
-	var d_out := (line[i + 1] - line[i]).normalized() if i < line.size() - 1 else d_in
-	var n_in := Vector2(-d_in.y, d_in.x)
-	var n_out := Vector2(-d_out.y, d_out.x)
-	var n := (n_in + n_out).normalized()
-	return n / maxf(n.dot(n_out), 0.5)
 
 
 ## A flat painted stripe across the direction of travel (no collision).

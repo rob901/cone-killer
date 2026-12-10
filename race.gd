@@ -1,8 +1,9 @@
 extends Node
 ## Run state for one timed course attempt:
 ## READY -> (Go) COUNTDOWN -> RUNNING -> (finish line) FINISHED -> (Restart) READY.
-## RUNNING -> DNF if the car leaves the paved course or passes a standing cone
-## on the wrong side; the run stops there.
+## RUNNING -> DNF if the car leaves the paved lot, passes a standing cone on
+## the wrong side, or reaches the finish having skipped one; the run stops.
+## Standing cones (gates) must be passed in order.
 ## Each cone the car hits adds PENALTY_SECONDS once per run.
 
 signal state_changed(state: State)
@@ -32,6 +33,8 @@ var hits := 0
 var _run_id := 0
 var dnf_reason := ""
 var launch_kind := ""
+## Index of the next gate (standing cone) to pass.
+var next_gate := 0
 var _one_frame := -1  # physics frame when "1" appeared
 ## Saved best times. Tests may swap in a SaveData with a different path
 ## before the scene enters the tree.
@@ -108,6 +111,7 @@ func restart() -> void:
 	hits = 0
 	dnf_reason = ""
 	launch_kind = ""
+	next_gate = 0
 	_hit_ids.clear()
 	_set_state(State.READY)
 
@@ -119,8 +123,10 @@ func _physics_process(delta: float) -> void:
 	var pos := _car_pos()
 	if course.is_off_course(pos):
 		_end_dnf("Off course")
-	elif course.crossed_wrong_side(_prev_pos, pos):
-		_end_dnf("Wrong side of a cone")
+	elif next_gate < course.gates.size():
+		match course.gate_result(next_gate, _prev_pos, pos):
+			1: next_gate += 1
+			-1: _end_dnf("Wrong side of a cone")
 	_prev_pos = pos
 
 
@@ -148,6 +154,9 @@ func _on_car_body_entered(body: Node) -> void:
 
 func _on_finish_crossed(body: Node3D) -> void:
 	if state != State.RUNNING or body != car:
+		return
+	if next_gate < course.gates.size():
+		_end_dnf("Missed a cone")
 		return
 	car.stop_driving()
 	previous_best = best_time()
