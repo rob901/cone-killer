@@ -10,3 +10,18 @@
 
 # Local builds
 build/
+
+# Secrets and personal info: never commit
+.godot/export_credentials.cfg
+*.jks
+*.p12
+*.pem
+.env
+.env.*
+local.properties
+*.idsig
+
+# Device captures and logs (can contain device serials)
+*.logcat
+logcat*.txt
+screenshots/
