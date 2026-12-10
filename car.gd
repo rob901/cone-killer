@@ -14,8 +14,13 @@ signal was_reset
 @export var coast_decel_ratio := 0.5
 ## Steering angle (radians) at low speed.
 @export var max_steer := 0.45
-## Steering angle (radians) at top speed, so high speed stays controllable.
-@export var high_speed_steer := 0.18
+## Full lock is limited to the tightest turn the tyres can hold at the
+## current speed (sideways acceleration in m/s^2), so steering never asks for
+## more than the grip and a given drag means the same amount of turn at any
+## speed. Lower = wider turns and gentler steering at speed.
+@export var max_lateral_accel := 20.0
+## Tightest turn (m) at low speed, before max_lateral_accel takes over.
+@export var min_turn_radius := 4.0
 ## How fast the wheels turn toward the target angle (radians per second).
 @export var steer_rate := 3.0
 ## Drag distance for full steering, as a fraction of screen width. The same
@@ -47,10 +52,12 @@ var steer_input := 0.0
 var _touch_index := -1
 var _touch_start_x := 0.0
 var _start_transform: Transform3D
+var _wheelbase := 1.2
 
 
 func _ready() -> void:
 	_start_transform = global_transform
+	_wheelbase = absf($WheelFL.position.z - $WheelRL.position.z)
 
 
 func start_driving() -> void:
@@ -77,6 +84,12 @@ func reset_to_start() -> void:
 
 
 ## Speed along the car's facing direction (m/s); negative when rolling backwards.
+## Wheel angle for the tightest turn allowed at `speed` (m/s).
+func steer_limit(speed: float) -> float:
+	var radius := maxf(min_turn_radius, speed * speed / max_lateral_accel)
+	return minf(max_steer, atan(_wheelbase / radius))
+
+
 func forward_speed() -> float:
 	return linear_velocity.dot(global_basis.z)
 
@@ -85,8 +98,7 @@ func _physics_process(delta: float) -> void:
 	var input := steer_input if _touch_index != -1 else Input.get_axis("ui_left", "ui_right")
 	if input_override:
 		input = override_steer
-	var speed_ratio := clampf(absf(forward_speed()) / max_speed, 0.0, 1.0)
-	var limit := lerpf(max_steer, high_speed_steer, speed_ratio)
+	var limit := steer_limit(absf(forward_speed()))
 	# Positive VehicleBody3D steering turns left, so screen-right input is negated.
 	steering = move_toward(steering, -input * limit, steer_rate * delta)
 
