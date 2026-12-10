@@ -1,7 +1,7 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene format=3 uid="uid://beots4grg0vss"]
 
-[ext_resource type="Script" path="res://spin.gd" id="1_spin"]
-[ext_resource type="Script" path="res://fps_label.gd" id="2_fps"]
+[ext_resource type="Script" uid="uid://b6dbfpp5r0yo5" path="res://spin.gd" id="1_spin"]
+[ext_resource type="Script" uid="uid://cwvg03thn75q2" path="res://fps_label.gd" id="2_fps"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -23,31 +23,32 @@ albedo_color = Color(0.95, 0.35, 0.2, 1)
 [sub_resource type="BoxMesh" id="Mesh_cube"]
 material = SubResource("Mat_cube")
 
-[node name="Main" type="Node3D"]
+[node name="Main" type="Node3D" unique_id=1608193802]
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=917356451]
 environment = SubResource("Environment_main")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1073018406]
 transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 5, 0)
 shadow_enabled = true
 
-[node name="Floor" type="MeshInstance3D" parent="."]
+[node name="Floor" type="MeshInstance3D" parent="." unique_id=1403199149]
 mesh = SubResource("Mesh_floor")
 
-[node name="Cube" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+[node name="Cube" type="MeshInstance3D" parent="." unique_id=2084069134]
+transform = Transform3D(0.98161954, 0.063228935, -0.1800699, 0.18786235, -0.48637614, 0.85331464, -0.0336276, -0.8714589, -0.4893147, 0.04879749, 2.804166, 0.8389425)
 mesh = SubResource("Mesh_cube")
 script = ExtResource("1_spin")
+speed_degrees = 10.0
 
-[node name="Camera3D" type="Camera3D" parent="."]
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1804339088]
 transform = Transform3D(1, 0, 0, 0, 0.928477, 0.371391, 0, -0.371391, 0.928477, 0, 3, 5)
 keep_aspect = 0
 fov = 60.0
 
-[node name="HUD" type="CanvasLayer" parent="."]
+[node name="HUD" type="CanvasLayer" parent="." unique_id=2039623784]
 
-[node name="FPSLabel" type="Label" parent="HUD"]
+[node name="FPSLabel" type="Label" parent="HUD" unique_id=1678191010]
 offset_left = 40.0
 offset_top = 100.0
 offset_right = 400.0
