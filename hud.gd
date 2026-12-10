@@ -47,7 +47,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_timer_label.text = "%.2f" % _race.elapsed
-	_speed_label.text = "%d km/h" % roundi(absf(_race.car.forward_speed()) * 3.6)
+	_speed_label.text = "%d mph" % roundi(absf(_race.car.forward_speed()) * 2.23694)  # m/s to mph
 
 
 func _on_state_changed(state: int) -> void:

@@ -39,7 +39,7 @@ Godot 4 (currently 4.7.2) was chosen over Unity. It is free and small, and it st
 
 | System | Status | Notes |
 | --- | --- | --- |
-| Physics | Built | VehicleBody3D car (100 kg, top speed 22 m/s ≈ 80 km/h), raycast wheels plus a collider per tyre; cones are 1.5 kg rigid bodies |
+| Physics | Built | VehicleBody3D car (100 kg, top speed 22 m/s ≈ 49 mph, shown in mph on the HUD), raycast wheels plus a collider per tyre; cones are 1.5 kg rigid bodies |
 | Vehicle controller | Built | Hold to accelerate, drag to steer (full lock at a drag of half the screen width wherever the touch starts, on a tapered curve that eases off for wide drags — `lock_drag` 0.5, `center_sensitivity` 1.15, `edge_lock` 1.0), lift to coast (coast force = 0.5 × engine force). Full lock is limited to the tightest turn the tyres can hold at the current speed (`max_lateral_accel` 25 m/s², `min_turn_radius` 4 m), so steering never asks for more than the grip; at top speed full lock is a ~19 m radius. Launch multiplier for the held press at GO. Brakes and boost to come |
 | Camera | Built | Smoothed chase camera from behind and above; physics interpolation for smooth motion on the 120 Hz screen |
 | Course generator | Built | `course_generator.gd` makes a route and per-leg element choices from a seed; `course.gd` builds cones, gates (passed in order) and a driving line from it, then checks the result with `validate()` and tries the next seed if anything is wrong. Element types are chosen per leg (only "slalom" so far), so new types slot in later |
