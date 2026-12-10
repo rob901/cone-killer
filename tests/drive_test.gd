@@ -26,7 +26,7 @@ var _pilot := Autopilot.new()
 
 
 func _initialize() -> void:
-	var main: Node = load("res://main.tscn").instantiate()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.get_node("Course").course_seed = 1  # a fixed course, so results repeat
 	root.add_child(main)
 	_race = main.get_node("Race")

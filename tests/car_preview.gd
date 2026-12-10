@@ -12,7 +12,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		_prefix = args[0]
-	var main: Node = load("res://main.tscn").instantiate()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.get_node("Course").course_seed = 1
 	root.add_child(main)
 	main.get_node("HUD").hide()

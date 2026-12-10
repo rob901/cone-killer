@@ -1,6 +1,7 @@
 """Draws the Cone Killer app icon: a standing cone and a pointer cone lying
 on its side, on dark asphalt. Writes the Android adaptive icon layers
-(432x432 foreground, background, monochrome) and a 512x512 combined icon.
+(432x432 foreground, background, monochrome) and a 512x512 combined icon to
+icons/, and the HUD gear to ui/gear.png.
 Run from the project folder:  python3 tools/make_icon.py
 """
 from PIL import Image, ImageDraw, ImageFilter
@@ -102,9 +103,9 @@ def monochrome(fg):
 
 fg = foreground()
 bg = background()
-fg.save("icon_foreground.png")
-bg.save("icon_background.png")
-monochrome(fg).save("icon_monochrome.png")
+fg.save("icons/icon_foreground.png")
+bg.save("icons/icon_background.png")
+monochrome(fg).save("icons/icon_monochrome.png")
 full = bg.copy()
 full.alpha_composite(fg)
 # Combined icon (store listings, desktop): crop to the adaptive safe area
@@ -113,8 +114,8 @@ full = full.crop((36, 36, 396, 396)).resize((512, 512), Image.LANCZOS)
 mask = Image.new("L", (512 * S, 512 * S), 0)
 ImageDraw.Draw(mask).rounded_rectangle([0, 0, 512 * S, 512 * S], 110 * S, fill=255)
 full.putalpha(mask.resize((512, 512), Image.LANCZOS))
-full.save("icon.png")
-print("wrote icon_foreground.png, icon_background.png, icon_monochrome.png, icon.png")
+full.save("icons/icon.png")
+print("wrote icons/icon_foreground.png, icon_background.png, icon_monochrome.png, icon.png")
 
 
 def gear(size=128, teeth=8):
@@ -143,5 +144,5 @@ def gear(size=128, teeth=8):
     return out.resize((size, size), Image.LANCZOS)
 
 
-gear().save("gear.png")
-print("wrote gear.png")
+gear().save("ui/gear.png")
+print("wrote ui/gear.png")

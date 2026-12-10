@@ -22,7 +22,7 @@ var _times: Array[float] = []
 
 
 func _initialize() -> void:
-	var main: Node = load("res://main.tscn").instantiate()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.get_node("Course").course_seed = 1
 	root.add_child(main)
 	_course = main.get_node("Course")

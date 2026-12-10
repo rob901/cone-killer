@@ -16,7 +16,7 @@ var _placed := false
 
 
 func _initialize() -> void:
-	var main: Node = load("res://main.tscn").instantiate()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	_race = main.get_node("Race")
 	_car = main.get_node("Car")

@@ -28,7 +28,7 @@ var _v_mark := 0.0
 
 
 func _initialize() -> void:
-	var main: Node = load("res://main.tscn").instantiate()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	_race = main.get_node("Race")
 	_race.save = SaveData.new("user://test_save.cfg")

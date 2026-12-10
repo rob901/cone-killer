@@ -11,10 +11,10 @@ config_version=5
 [application]
 
 config/name="Cone Killer"
-run/main_scene="res://main.tscn"
+run/main_scene="res://scenes/main.tscn"
 run/max_fps=60
 config/features=PackedStringArray("4.7", "Mobile")
-config/icon="res://icon.png"
+config/icon="res://icons/icon.png"
 
 [display]
 
@@ -43,4 +43,4 @@ lights_and_shadows/directional_shadow/size=2048
 
 [gui]
 
-theme/custom="res://ui_theme.tres"
+theme/custom="res://ui/ui_theme.tres"

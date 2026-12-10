@@ -1,13 +1,13 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://course.gd" id="1_course"]
-[ext_resource type="PackedScene" path="res://car.tscn" id="2_car"]
-[ext_resource type="Script" path="res://chase_camera.gd" id="3_cam"]
-[ext_resource type="Script" path="res://hud.gd" id="4_hud"]
-[ext_resource type="Script" path="res://fps_label.gd" id="5_fps"]
-[ext_resource type="Script" path="res://race.gd" id="6_race"]
-[ext_resource type="Shader" path="res://sky.gdshader" id="7_sky"]
-[ext_resource type="Texture2D" path="res://gear.png" id="8_gear"]
+[ext_resource type="Script" path="res://scripts/course.gd" id="1_course"]
+[ext_resource type="PackedScene" path="res://scenes/car.tscn" id="2_car"]
+[ext_resource type="Script" path="res://scripts/chase_camera.gd" id="3_cam"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/fps_label.gd" id="5_fps"]
+[ext_resource type="Script" path="res://scripts/race.gd" id="6_race"]
+[ext_resource type="Shader" path="res://shaders/sky.gdshader" id="7_sky"]
+[ext_resource type="Texture2D" path="res://ui/gear.png" id="8_gear"]
 
 [sub_resource type="FastNoiseLite" id="Noise_clouds"]
 noise_type = 3
