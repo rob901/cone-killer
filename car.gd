@@ -18,17 +18,16 @@ signal was_reset
 @export var high_speed_steer := 0.18
 ## How fast the wheels turn toward the target angle (radians per second).
 @export var steer_rate := 3.0
-## Full lock is reached when the finger reaches the screen edge it is
-## dragging toward. If the touch starts close to that edge, full lock is
-## this fraction of screen width away instead, so steering doesn't get twitchy.
-@export var min_lock_drag := 0.3
-## Steering response near the centre, relative to a straight-line mapping
-## (1.25 matches the old feel). The response then tapers off toward the
+## Drag distance for full steering, as a fraction of screen width. The same
+## wherever the touch starts (0.5 = from the middle of the screen to its edge).
+@export var lock_drag := 0.5
+## Steering response for small drags, relative to a straight-line mapping
+## (higher = twitchier). The response then tapers off toward the
 ## edge, so wide drags add turn more gently. Keep it above edge_lock.
-@export var center_sensitivity := 1.2
+@export var center_sensitivity := 1.15
 ## Steering at the screen edge, as a fraction of full lock. Lower = gentler
 ## wide drags (the taper gets stronger); 1 = full lock at the edge.
-@export var edge_lock := 0.85
+@export var edge_lock := 1.0
 ## Touches that start below this fraction of screen height steer the car.
 @export var steer_zone_top := 0.4
 
@@ -132,9 +131,7 @@ func _input(event: InputEvent) -> void:
 			steer_input = 0.0
 	elif event is InputEventScreenDrag and event.index == _touch_index:
 		var drag: float = event.position.x - _touch_start_x
-		var to_edge := (screen.x - _touch_start_x) if drag > 0.0 else _touch_start_x
-		var reach := maxf(to_edge, screen.x * min_lock_drag)
-		steer_input = signf(drag) * steer_curve(absf(drag) / reach, center_sensitivity, edge_lock)
+		steer_input = signf(drag) * steer_curve(absf(drag) / (screen.x * lock_drag), center_sensitivity, edge_lock)
 
 
 ## Maps drag (0 = start point, 1 = screen edge) to steering: slope `center`
