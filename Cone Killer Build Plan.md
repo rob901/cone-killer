@@ -1,0 +1,132 @@
+# Cone Killer: Build Plan
+
+Started Dec 10, 2026 · Last updated Dec 10, 2026
+
+## Overview
+
+Cone Killer is a 3D autocross driving game for Android phones, built in the Godot engine. The player drives a small car through a timed course laid out with traffic cones on a large open surface. The goal is the fastest time; every cone hit adds a 2-second penalty.
+
+The game is built in small, testable phases. Each phase ends with a check on the real test phone before the next one starts.
+
+The project began as an idea based on the slingshot-and-upgrades loop of Tiny Ride. On Dec 10 it changed direction to timed autocross: no slingshot, a defined start and finish, and cones as the only obstacles.
+
+## How it plays (current build)
+
+- **Start.** Tap GO; a 2..1 countdown runs, then the timer starts.
+- **Drive.** Hold a finger on the lower part of the screen to accelerate, and drag it left or right to steer. Lifting the finger slows the car at about half the acceleration rate. Turning sheds a little speed even with the throttle held.
+- **Cones.** Each course element is one standing cone (the turning point) plus a row of pointer cones lying down, with their tips aimed at the open side to drive through. Every cone is light and gets knocked away when hit; the car keeps going. The body and all four tyres count as contact.
+- **Penalties.** Each cone hit adds 2 seconds, once per cone per run. A red +2s flashes on screen.
+- **Finish.** Crossing the finish line stops the timer and the car. A results panel shows time, hits and total, with a Restart button. Reset (right edge) restarts at any time.
+- **Course.** About 800 m on a light grey concrete surface: four 90-degree turns, a slalom on every straight, separate start and finish lines, no section crossing or running close to another. A clean run takes about 60 seconds.
+- **Screen.** Portrait only. Timer, hit count and speed at the top; Reset on the right edge; the lower part of the screen is the steering and throttle zone.
+
+## Engine: Godot 4
+
+Godot 4 (currently 4.7.2) was chosen over Unity. It is free and small, and it stores scenes and scripts as plain text, so Claude can write and edit nearly everything directly.
+
+|  | Godot 4 | Unity |
+| --- | --- | --- |
+| Cost | Free, open source, no fees | Free tier; paid plans above revenue limits |
+| Install size | Roughly 100 MB editor | Several GB with Android modules |
+| Language | GDScript (Python-like), or C# | C# |
+| Project files | Plain text (.tscn, .gd) | Mostly binary or editor-managed |
+| Working with Claude | Very easy: Claude can write whole scenes | Harder: more setup happens by clicking in the editor |
+| Built-in 3D physics | Yes, with a VehicleBody3D node for cars | Yes, with WheelCollider for cars |
+
+## Game systems
+
+| System | Status | Notes |
+| --- | --- | --- |
+| Physics | Built | VehicleBody3D car (100 kg), raycast wheels plus a collider per tyre; cones are 1.5 kg rigid bodies |
+| Vehicle controller | Built | Hold to accelerate, drag to steer, lift to coast (coast force = 0.5 × engine force). Less steering at top speed. Brakes and boost to come |
+| Camera | Built | Smoothed chase camera from behind and above; physics interpolation for smooth motion on the 120 Hz screen |
+| Course | Built | Built in code from reusable pieces: slalom, turn and finish (`course.gd`). Also produces an ideal driving line used by the test autopilot |
+| Run state | Built | Ready → countdown → running → finished → restart (`race.gd`) |
+| UI and HUD | Grey-box | Timer, hit count, +2s flash, speed, GO, Reset, results panel. Real menus come in Phase 6 |
+| Best times and save data | Not started | Phase 5 |
+| Environment and art | Not started | Phase 6. Everything is grey boxes and flat colours for now |
+| Audio and effects | Not started | Phase 6 |
+
+## Roadmap
+
+Each phase ends with a check (the gate) on the test phone. From Phase 2 on, every gate includes a steady 60 fps.
+
+| Phase | Scope | Gate | Status |
+| --- | --- | --- | --- |
+| 1. Foundation | Godot set up on the laptop; a spinning cube on the phone | One-click deploy works | ✅ Done Dec 10 |
+| 2. Driving | Car on a flat floor; touch steering, chase camera | Driving feels fun, at 60 fps | ✅ Mostly done Dec 10; tuning to revisit |
+| 3. Timed course | Go, countdown, start and finish, timer, +2 s per hit, results, restart | One full timed run works, at 60 fps | ✅ Done Dec 10 |
+| **4. First course** | Autocross layout with cones on open tarmac; knockable cones; tyre contact | 60 fps through the full course, even after 10+ minutes of play | **Course built; heat test left** |
+| 5. Best times and save data | Best time per course saved on the phone; a "new best" moment on the results panel; settings saved | Best time survives closing and reopening the app, at 60 fps | Next |
+| 6. Environment and polish | Real models (cones, car), course surroundings, sound, effects, menus and results screen | Ready to show people, at 60 fps with real art and effects | Later |
+
+Real art waits until the game is fun with grey boxes.
+
+### Phase 4: what's left
+
+Play about 10 laps back to back (around 10 minutes) on the test phone. The gate passes if the FPS counter stays at 60 or above and the phone doesn't heat up enough to slow down. The phone currently runs at 120 fps; if heat becomes a problem, capping at 60 fps is one setting.
+
+The original Phase 4 scope (an oversized room with ramps) came from the earlier Tiny Ride idea and is dropped; ramps don't belong in autocross.
+
+### Phase 5: best times and save data
+
+- Save the best time per course on the phone (Godot's ConfigFile in the user data folder).
+- Show the best time on the HUD and the results panel, and mark a new best.
+- Save settings that matter by then.
+- Decide whether to add targets per course (for example gold, silver and bronze times). See open questions.
+
+The earlier progression idea (distance score, coins, upgrades) came from the slingshot game and is dropped unless it comes back as a design choice.
+
+### Phase 6: environment and polish
+
+- **Environment.** A real-looking autocross site around the course: a textured concrete or tarmac surface, tyre-wall or barrier edging, grass beyond the lot, sky, distant trees or buildings, start and finish banners, flags.
+- **Models.** A proper car model and proper cone models. Free low-poly packs: [Kenney](https://kenney.nl/assets), [Quaternius](https://quaternius.com), [Poly Pizza](https://poly.pizza). Use .glb (glTF) files and check each pack's license; most of these are CC0.
+- **Audio.** Engine sound that rises with speed, tyre squeal in hard turns, cone hits, countdown beeps, a finish sound, menu clicks, music. Free sources: Kenney audio packs, [freesound.org](https://freesound.org).
+- **Effects.** Tyre smoke or skid marks, a small puff when a cone is hit, a slight camera shake on hits.
+- **Menus.** A title screen, course select, settings, and a proper results screen.
+
+### Ideas for later (not scheduled)
+
+- Brakes and boost (a second finger, or a button on the side of the screen).
+- More courses, and a way to choose between them.
+- A rule for leaving the course (see open questions).
+- Camera tuning: higher and tilted further down to show more of the course ahead.
+- A ghost car replaying your best run (the course already produces a driving line).
+- More cars with different handling.
+- Re-tuning steering and speed now that there is a real course.
+
+## Android-specific concerns
+
+- **Frame rate.** Target a steady 60 fps on a mid-range phone. Keep polygon counts low, use few real-time lights, and use Godot's Mobile renderer.
+- **Heat and battery.** 3D games warm phones up fast. Watch for slowdowns after 10 or more minutes of play.
+- **Screen shapes.** Phones range from 16:9 to 20:9 and taller, with notches and rounded corners. Keep UI inside safe areas. The game is locked to portrait.
+- **Touch input.** One finger steers and throttles; the touch zone must not overlap HUD buttons. Big hit targets; no reliance on hover.
+- **Install size.** Compress textures (ETC2/ASTC) and audio (OGG) to keep the APK small.
+- **Later, for release.** A release keystore, an Android App Bundle (.aab) for the Play Store, a privacy policy, and any ads or in-app purchase SDKs.
+
+## Working on the project
+
+- **Repo:** [github.com/rob901/cone-killer](https://github.com/rob901/cone-killer) (public). Nothing personal is committed: no device identifiers, keystores, passwords or local paths. `.gitignore` covers signing files, export credentials, builds and device logs.
+- **Tools on the laptop:** Godot 4.7.2, OpenJDK 17 (Homebrew), the Android SDK from Android Studio. Use the Android SDK's `adb` (`~/Library/Android/sdk/platform-tools`).
+- **Live tuning:** use Remote Deploy in the Godot editor; changes made in the editor show up on the phone while the game runs. Save (Cmd+S) to keep them.
+- **Headless tests:**
+  - `godot --headless --fixed-fps 60 --script res://tests/drive_test.gd` checks the course layout, acceleration and coasting, cone hits, restart, and a full autopilot run (clean run about 60.7 s, 0 hits).
+  - `godot --headless --fixed-fps 60 --script res://tests/tire_hit_test.gd` checks that a cone clipped only by a tyre counts as a hit.
+- **Build for the phone:** `godot --headless --export-debug "Android" build/cone-killer.apk`, then install it with `adb install -r`.
+
+## Open questions
+
+- [ ] Should hitting a pointer cone (lying down) cost +2 s like a standing cone? Currently yes, as in real autocross.
+- [ ] What happens when a player leaves the course (goes round the wrong side of a cone)? Options: a bigger time penalty, "did not finish", or no rule. Currently no rule.
+- [ ] Targets per course (gold, silver and bronze times), or only personal bests?
+- [ ] Art style for Phase 6: low-poly, realistic, or something else?
+- [ ] Personal project, or eventually on the Play Store? If the store: free with ads, paid, or in-app purchases?
+- [x] Portrait or landscape? **Portrait only.**
+- [x] Controls: **hold to accelerate, drag to steer, lift to coast.** Brakes and boost later.
+- [x] Setting: **autocross course with cones on open tarmac.**
+- [x] Laptop: **macOS (Apple Silicon).**
+
+## Sources
+
+- [Godot downloads](https://godotengine.org/download)
+- [Godot VehicleBody3D docs](https://docs.godotengine.org/en/stable/classes/class_vehiclebody3d.html)
