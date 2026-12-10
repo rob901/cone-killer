@@ -55,6 +55,8 @@ func _ready() -> void:
 		save = SaveData.new()
 	car.body_entered.connect(_on_car_body_entered)
 	course.finish_crossed.connect(_on_finish_crossed)
+	if Bench.requested():
+		add_child(Bench.new(self))
 
 
 func best_time() -> float:

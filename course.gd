@@ -451,8 +451,8 @@ func _add_ground_and_lot() -> void:
 	var c := lot.get_center()
 	var ground := Vector2(lot.size.x + 300, lot.size.y + 300)
 	var g3 := Vector3(c.x, 0, c.y)
-	var grass := ShaderMaterial.new()
-	grass.shader = preload("res://grass.gdshader")
+	_make_ground_materials()
+	var grass := _grass_mat
 	_add_static_box(Vector3(ground.x, 1, ground.y), g3 + Vector3(0, -0.5, 0), grass)
 	var edge_mat := _mat(Color(0.7, 0.7, 0.68), 0.9)
 	for x in [-ground.x / 2, ground.x / 2]:
@@ -460,8 +460,7 @@ func _add_ground_and_lot() -> void:
 	for z in [-ground.y / 2, ground.y / 2]:
 		_add_static_box(Vector3(ground.x, 0.6, 1), g3 + Vector3(0, 0.3, z), edge_mat, "barrier")
 
-	var paving := ShaderMaterial.new()
-	paving.shader = preload("res://asphalt.gdshader")
+	var paving := _asphalt_mat
 	_add_flat(lot, 0.004, paving)
 	var white := _mat(Color(0.68, 0.68, 0.66), 0.7)
 	var w := 0.4
@@ -469,6 +468,47 @@ func _add_ground_and_lot() -> void:
 	_add_flat(Rect2(lot.end.x - w, lot.position.y, w, lot.size.y), 0.008, white)
 	_add_flat(Rect2(lot.position.x, lot.position.y, lot.size.x, w), 0.008, white)
 	_add_flat(Rect2(lot.position.x, lot.end.y - w, lot.size.x, w), 0.008, white)
+
+
+## Asphalt and grass materials, made once and reused for every course. Their
+## noise is baked into small seamless tiling textures (generated in the
+## engine's C++ on a background thread) so the shaders only read textures.
+static var _asphalt_mat: ShaderMaterial
+static var _grass_mat: ShaderMaterial
+
+
+static func _make_ground_materials() -> void:
+	if _asphalt_mat:
+		return
+	var detail := _noise_texture(256, 0.06, 4, 11)
+	var patches := _noise_texture(128, 0.03, 3, 23)
+	var cracks := _noise_texture(256, 0.012, 3, 37)
+	_asphalt_mat = ShaderMaterial.new()
+	_asphalt_mat.shader = preload("res://asphalt.gdshader")
+	_asphalt_mat.set_shader_parameter("detail", detail)
+	_asphalt_mat.set_shader_parameter("patches", patches)
+	_asphalt_mat.set_shader_parameter("cracks", cracks)
+	_grass_mat = ShaderMaterial.new()
+	_grass_mat.shader = preload("res://grass.gdshader")
+	_grass_mat.set_shader_parameter("detail", detail)
+	_grass_mat.set_shader_parameter("patches", patches)
+
+
+## Seamless tiling fractal noise, `size` pixels square with mipmaps;
+## `frequency` is per pixel (0.03 = features about 33 pixels across).
+static func _noise_texture(size: int, frequency: float, octaves: int, seed: int) -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = frequency
+	noise.fractal_octaves = octaves
+	noise.seed = seed
+	var tex := NoiseTexture2D.new()
+	tex.width = size
+	tex.height = size
+	tex.seamless = true
+	tex.generate_mipmaps = true
+	tex.noise = noise
+	return tex
 
 
 ## A flat, collision-free rectangle (x/z) at height y.
