@@ -1,0 +1,80 @@
+extends VehicleBody3D
+## Phase 2 car: accelerates on its own once started; drag on the lower part of
+## the screen to steer (arrow keys also work on desktop).
+
+signal was_reset
+
+## Top speed in metres per second.
+@export var max_speed := 15.0
+## Engine force while below top speed.
+@export var accel_force := 600.0
+## Steering angle (radians) at low speed.
+@export var max_steer := 0.45
+## Steering angle (radians) at top speed, so high speed stays controllable.
+@export var high_speed_steer := 0.18
+## How fast the wheels turn toward the target angle (radians per second).
+@export var steer_rate := 3.0
+## Drag distance for full lock, as a fraction of screen width.
+@export var full_lock_drag := 0.25
+## Touches that start below this fraction of screen height steer the car.
+@export var steer_zone_top := 0.4
+
+var driving := false
+var steer_input := 0.0
+var _touch_index := -1
+var _touch_start_x := 0.0
+var _start_transform: Transform3D
+
+
+func _ready() -> void:
+	_start_transform = global_transform
+
+
+func start_driving() -> void:
+	driving = true
+
+
+func reset_to_start() -> void:
+	driving = false
+	_touch_index = -1
+	steer_input = 0.0
+	steering = 0.0
+	engine_force = 0.0
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	global_transform = _start_transform
+	reset_physics_interpolation()
+	was_reset.emit()
+
+
+## Speed along the car's facing direction (m/s); negative when rolling backwards.
+func forward_speed() -> float:
+	return linear_velocity.dot(global_basis.z)
+
+
+func _physics_process(delta: float) -> void:
+	var input := steer_input if _touch_index != -1 else Input.get_axis("ui_left", "ui_right")
+	var speed_ratio := clampf(absf(forward_speed()) / max_speed, 0.0, 1.0)
+	var limit := lerpf(max_steer, high_speed_steer, speed_ratio)
+	# Positive VehicleBody3D steering turns left, so screen-right input is negated.
+	steering = move_toward(steering, -input * limit, steer_rate * delta)
+
+	if driving:
+		engine_force = accel_force * clampf((max_speed - forward_speed()) / 3.0, 0.0, 1.0)
+		brake = 0.0
+	else:
+		engine_force = 0.0
+		brake = 10.0
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var screen := get_viewport().get_visible_rect().size
+	if event is InputEventScreenTouch:
+		if event.pressed and _touch_index == -1 and event.position.y > screen.y * steer_zone_top:
+			_touch_index = event.index
+			_touch_start_x = event.position.x
+		elif not event.pressed and event.index == _touch_index:
+			_touch_index = -1
+			steer_input = 0.0
+	elif event is InputEventScreenDrag and event.index == _touch_index:
+		steer_input = clampf((event.position.x - _touch_start_x) / (screen.x * full_lock_drag), -1.0, 1.0)

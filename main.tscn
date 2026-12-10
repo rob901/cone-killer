@@ -1,7 +1,10 @@
-[gd_scene format=3 uid="uid://beots4grg0vss"]
+[gd_scene format=3]
 
-[ext_resource type="Script" uid="uid://b6dbfpp5r0yo5" path="res://spin.gd" id="1_spin"]
-[ext_resource type="Script" uid="uid://cwvg03thn75q2" path="res://fps_label.gd" id="2_fps"]
+[ext_resource type="Script" path="res://world.gd" id="1_world"]
+[ext_resource type="PackedScene" path="res://car.tscn" id="2_car"]
+[ext_resource type="Script" path="res://chase_camera.gd" id="3_cam"]
+[ext_resource type="Script" path="res://hud.gd" id="4_hud"]
+[ext_resource type="Script" path="res://fps_label.gd" id="5_fps"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -10,49 +13,88 @@ ambient_light_source = 2
 ambient_light_color = Color(1, 1, 1, 1)
 ambient_light_energy = 0.4
 
-[sub_resource type="StandardMaterial3D" id="Mat_floor"]
-albedo_color = Color(0.85, 0.85, 0.82, 1)
+[node name="Main" type="Node3D"]
 
-[sub_resource type="PlaneMesh" id="Mesh_floor"]
-material = SubResource("Mat_floor")
-size = Vector2(20, 20)
-
-[sub_resource type="StandardMaterial3D" id="Mat_cube"]
-albedo_color = Color(0.95, 0.35, 0.2, 1)
-
-[sub_resource type="BoxMesh" id="Mesh_cube"]
-material = SubResource("Mat_cube")
-
-[node name="Main" type="Node3D" unique_id=1608193802]
-
-[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=917356451]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_main")
 
-[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1073018406]
-transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 5, 0)
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, 0.383022, -0.321394, 0, 0.642788, 0.766044, 0.5, -0.663414, 0.556670, 0, 10, 0)
 shadow_enabled = true
+directional_shadow_max_distance = 60.0
 
-[node name="Floor" type="MeshInstance3D" parent="." unique_id=1403199149]
-mesh = SubResource("Mesh_floor")
+[node name="World" type="Node3D" parent="."]
+script = ExtResource("1_world")
 
-[node name="Cube" type="MeshInstance3D" parent="." unique_id=2084069134]
-transform = Transform3D(0.98161954, 0.063228935, -0.1800699, 0.18786235, -0.48637614, 0.85331464, -0.0336276, -0.8714589, -0.4893147, 0.04879749, 2.804166, 0.8389425)
-mesh = SubResource("Mesh_cube")
-script = ExtResource("1_spin")
-speed_degrees = 10.0
+[node name="Car" parent="." instance=ExtResource("2_car")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
 
-[node name="Camera3D" type="Camera3D" parent="." unique_id=1804339088]
-transform = Transform3D(1, 0, 0, 0, 0.928477, 0.371391, 0, -0.371391, 0.928477, 0, 3, 5)
+[node name="ChaseCamera" type="Camera3D" parent="."]
+physics_interpolation_mode = 2
 keep_aspect = 0
-fov = 60.0
+fov = 65.0
+far = 300.0
+script = ExtResource("3_cam")
+target_path = NodePath("../Car")
 
-[node name="HUD" type="CanvasLayer" parent="." unique_id=2039623784]
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("4_hud")
+car_path = NodePath("../Car")
 
-[node name="FPSLabel" type="Label" parent="HUD" unique_id=1678191010]
+[node name="FPSLabel" type="Label" parent="HUD"]
 offset_left = 40.0
 offset_top = 100.0
-offset_right = 400.0
+offset_right = 360.0
 offset_bottom = 170.0
-theme_override_font_sizes/font_size = 48
+theme_override_font_sizes/font_size = 40
 text = "FPS: --"
-script = ExtResource("2_fps")
+script = ExtResource("5_fps")
+
+[node name="SpeedLabel" type="Label" parent="HUD"]
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -250.0
+offset_top = 170.0
+offset_right = 250.0
+offset_bottom = 260.0
+theme_override_font_sizes/font_size = 64
+text = "0 km/h"
+horizontal_alignment = 1
+
+[node name="CountdownLabel" type="Label" parent="HUD"]
+anchor_left = 0.5
+anchor_top = 0.35
+anchor_right = 0.5
+anchor_bottom = 0.35
+offset_left = -300.0
+offset_top = -150.0
+offset_right = 300.0
+offset_bottom = 150.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 16
+theme_override_font_sizes/font_size = 220
+text = "2"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="GoButton" type="Button" parent="HUD"]
+anchor_left = 0.5
+anchor_top = 0.72
+anchor_right = 0.5
+anchor_bottom = 0.72
+offset_left = -200.0
+offset_top = -110.0
+offset_right = 200.0
+offset_bottom = 110.0
+theme_override_font_sizes/font_size = 110
+text = "GO"
+
+[node name="ResetButton" type="Button" parent="HUD"]
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -250.0
+offset_top = 280.0
+offset_right = -40.0
+offset_bottom = 390.0
+theme_override_font_sizes/font_size = 44
+text = "Reset"
