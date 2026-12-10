@@ -24,6 +24,11 @@ signal was_reset
 @export var steer_zone_top := 0.4
 
 var driving := false
+## When true, steering and throttle come from override_steer/override_throttle
+## instead of touch or keys (used by the headless test's autopilot).
+var input_override := false
+var override_steer := 0.0
+var override_throttle := false
 var steer_input := 0.0
 var _touch_index := -1
 var _touch_start_x := 0.0
@@ -62,12 +67,16 @@ func forward_speed() -> float:
 
 func _physics_process(delta: float) -> void:
 	var input := steer_input if _touch_index != -1 else Input.get_axis("ui_left", "ui_right")
+	if input_override:
+		input = override_steer
 	var speed_ratio := clampf(absf(forward_speed()) / max_speed, 0.0, 1.0)
 	var limit := lerpf(max_steer, high_speed_steer, speed_ratio)
 	# Positive VehicleBody3D steering turns left, so screen-right input is negated.
 	steering = move_toward(steering, -input * limit, steer_rate * delta)
 
 	var throttle := _touch_index != -1 or Input.is_action_pressed("ui_up")
+	if input_override:
+		throttle = override_throttle
 	if driving and throttle:
 		# Eases off near top speed. Tyre scrub in turns still costs some speed.
 		engine_force = accel_force * clampf((max_speed - forward_speed()) / 3.0, 0.0, 1.0)
