@@ -193,7 +193,7 @@ func _check_rules() -> void:
 		off_ok, open_ok, wrong_ok, _race.dnf_reason])
 
 
-## Results panel after a DNF: title, "?" button, and the tips popup.
+## Results panel after a DNF: title, pizza tips button, and the tips popup.
 func _check_results_panel() -> void:
 	var hud := root.get_node("Main/HUD")
 	var help: Button = hud.get_node("HelpButton")
