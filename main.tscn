@@ -59,8 +59,8 @@ fov = 65.0
 far = 400.0
 script = ExtResource("3_cam")
 target_path = NodePath("../Car")
-height = 5.0
-look_ahead = 10.0
+height = 4.5
+look_ahead = 11.0
 
 [node name="Race" type="Node" parent="."]
 script = ExtResource("6_race")
