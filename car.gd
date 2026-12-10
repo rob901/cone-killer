@@ -1,13 +1,17 @@
 extends VehicleBody3D
-## Phase 2 car: accelerates on its own once started; drag on the lower part of
-## the screen to steer (arrow keys also work on desktop).
+## Grey-box car. Once the run starts: hold a finger on the lower part of the
+## screen to accelerate, drag it left/right to steer; lift it to slow down.
+## Desktop: Up arrow = throttle, Left/Right = steer.
 
 signal was_reset
 
 ## Top speed in metres per second.
 @export var max_speed := 15.0
-## Engine force while below top speed.
+## Engine force per rear wheel while the throttle is held (2 x 600 / 100 kg ~ 12 m/s^2).
 @export var accel_force := 600.0
+## Slow-down force with no throttle, as a fraction of accel_force. Rolling
+## friction adds a little, so measured slow-down is ~0.55 of acceleration.
+@export var coast_decel_ratio := 0.5
 ## Steering angle (radians) at low speed.
 @export var max_steer := 0.45
 ## Steering angle (radians) at top speed, so high speed stays controllable.
@@ -63,9 +67,19 @@ func _physics_process(delta: float) -> void:
 	# Positive VehicleBody3D steering turns left, so screen-right input is negated.
 	steering = move_toward(steering, -input * limit, steer_rate * delta)
 
-	if driving:
+	var throttle := _touch_index != -1 or Input.is_action_pressed("ui_up")
+	if driving and throttle:
+		# Eases off near top speed. Tyre scrub in turns still costs some speed.
 		engine_force = accel_force * clampf((max_speed - forward_speed()) / 3.0, 0.0, 1.0)
 		brake = 0.0
+	elif driving and forward_speed() > 0.5:
+		# Finger lifted: slow down at coast_decel_ratio of the acceleration rate.
+		engine_force = -accel_force * coast_decel_ratio
+		brake = 0.0
+	elif driving:
+		# Nearly stopped: hold still rather than let the coast force reverse the car.
+		engine_force = 0.0
+		brake = 2.0
 	else:
 		engine_force = 0.0
 		brake = 10.0

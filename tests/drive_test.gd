@@ -1,6 +1,7 @@
 extends SceneTree
 ## Headless check for the Phase 3 timed course:
 ##   godot --headless --fixed-fps 60 --script res://tests/drive_test.gd
+## 0) Holds throttle 1 s, then lifts 1 s: deceleration should be ~half acceleration.
 ## 1) Drives straight down the middle until it clips a box: expect one penalty,
 ##    the box knocked away, and the car still moving. Restart puts boxes back.
 ## 2) Restarts and autopilots through the gaps: expect a finish with a time.
@@ -19,6 +20,9 @@ var _phase := 0
 var _phase_start := 0.0
 var _result := ""
 var _hit_time := -1.0
+var _go_time := -1.0
+var _v1 := 0.0
+var _checked_coast := false
 var _boxes: Array[RigidBody3D] = []
 var _box_starts: Array[Vector3] = []
 
@@ -43,6 +47,19 @@ func _process(delta: float) -> bool:
 						_box_starts.append(b.global_position)
 			if _t > 0.5 and _race.state == _race.State.READY:
 				_race.start()
+			if _race.state == _race.State.RUNNING and _go_time < 0:
+				_go_time = _t
+			var since_go := _t - _go_time if _go_time >= 0 else -1.0
+			# Throttle held except during the 1-2 s window after GO.
+			var hold := not (since_go >= 1.0 and since_go < 2.0)
+			_car._touch_index = 0 if hold else -1
+			_car.steer_input = 0.0
+			if since_go >= 1.0 and _v1 == 0.0:
+				_v1 = _car.forward_speed()
+			if since_go >= 2.0 and not _checked_coast:
+				_checked_coast = true
+				var v2: float = _car.forward_speed()
+				print("THROTTLE: %.2f m/s^2   COAST: %.2f m/s^2   ratio=%.2f (expect ~0.5)" % [_v1, _v1 - v2, (_v1 - v2) / _v1])
 			if _race.hits > 0 and _hit_time < 0:
 				_hit_time = _t
 				print("HIT: hits=%d at z=%.1f, speed=%.1f m/s" % [_race.hits, _car.global_position.z, _car.forward_speed()])
