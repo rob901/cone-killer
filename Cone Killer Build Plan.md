@@ -40,7 +40,7 @@ Godot 4 (currently 4.7.2) was chosen over Unity. It is free and small, and it st
 | System | Status | Notes |
 | --- | --- | --- |
 | Physics | Built | VehicleBody3D car (100 kg, top speed 22 m/s ≈ 80 km/h), raycast wheels plus a collider per tyre; cones are 1.5 kg rigid bodies |
-| Vehicle controller | Built | Hold to accelerate, drag to steer (full lock when the finger reaches the screen edge; same response as before near the centre, then tapering off so wide drags add turn gently — `center_sensitivity` 1.25), lift to coast (coast force = 0.5 × engine force). Less steering at top speed. Launch multiplier for the held press at GO. Brakes and boost to come |
+| Vehicle controller | Built | Hold to accelerate, drag to steer (tapered curve: near the centre about the original response, easing off toward the screen edge, which gives 85% of full lock — `center_sensitivity` 1.2, `edge_lock` 0.85), lift to coast (coast force = 0.5 × engine force). Less steering at top speed. Launch multiplier for the held press at GO. Brakes and boost to come |
 | Camera | Built | Smoothed chase camera from behind and above; physics interpolation for smooth motion on the 120 Hz screen |
 | Course generator | Built | `course_generator.gd` makes a route and per-leg element choices from a seed; `course.gd` builds cones, gates (passed in order) and a driving line from it, then checks the result with `validate()` and tries the next seed if anything is wrong. Element types are chosen per leg (only "slalom" so far), so new types slot in later |
 | Run state | Built | Ready → countdown → running → finished or DNF → restart (`race.gd`). DNF on leaving the lot, passing a cone on the wrong side, or finishing with one skipped |
@@ -101,7 +101,7 @@ The earlier progression idea (distance score, coins, upgrades) came from the sli
 - Camera tuning: higher and tilted further down to show more of the course ahead.
 - A ghost car replaying your best run (the course already produces a driving line).
 - More cars with different handling.
-- Further tuning of speed, steering and the course layout after playing the wide-lot course (first wave done Dec 10: top speed 15 → 22 m/s, full-lock drag 25% → 40% of screen width, road-style course replaced by a zigzag across an open lot; then corners softened from ~100° to ≤60° so the next section stays in view, corner radius 18 → 25 m, slalom spacing 18 → 24 m; then dead space tightened: every leg filled with slalom cones and the finish straight shortened, so the gap between standing cones is now median 16 m and 99% under 32 m, down from 99% under 118 m; then steering softened for wide drags: full lock moved from 40% of screen width to the screen edge, with a tapered curve).
+- Further tuning of speed, steering and the course layout after playing the wide-lot course (first wave done Dec 10: top speed 15 → 22 m/s, full-lock drag 25% → 40% of screen width, road-style course replaced by a zigzag across an open lot; then corners softened from ~100° to ≤60° so the next section stays in view, corner radius 18 → 25 m, slalom spacing 18 → 24 m; then dead space tightened: every leg filled with slalom cones and the finish straight shortened, so the gap between standing cones is now median 16 m and 99% under 32 m, down from 99% under 118 m; then steering softened for wide drags: full lock moved from 40% of screen width to the screen edge with a tapered curve, then tapered further so the edge gives 85% lock).
 
 ## Android-specific concerns
 
