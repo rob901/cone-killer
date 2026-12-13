@@ -1,9 +1,10 @@
 # Cone Killer
 
-A portrait-mode autocross driving game for Android, made with Godot 4. Hold a
-finger down to accelerate, drag to steer, and race a random cone course
-against the clock: every cone you hit adds 2 seconds, and passing a cone on
-the wrong side or leaving the lot is a DNF.
+A portrait-mode autocross driving game for Android, made with Godot 4. Keep a
+finger down and the car accelerates by itself; drag to steer (turning slows
+the car, more turn = more slowdown), and lift to coast. Race a random cone
+course against the clock: every cone you hit adds 2 seconds, and passing a
+cone on the wrong side, going outside a gate or leaving the lot is a DNF.
 
 ## Play it on your computer
 
@@ -14,9 +15,10 @@ the wrong side or leaving the lot is a DNF.
    folder. The first import takes a minute.
 4. Press **Run** (F5 on Windows/Linux, Cmd+B on macOS).
 
-Controls on a computer: click **GO**, then hold the mouse button to accelerate
-and drag left/right to steer (the mouse acts as a finger). The arrow keys also
-work: Up to accelerate, Left/Right to steer.
+Controls on a computer: click **GO**, then hold the mouse button down (the car
+accelerates) and drag left/right to steer (the mouse acts as a finger); let
+go to coast. The arrow keys also work: hold Up as the finger, Left/Right to
+steer.
 
 ## Put it on an Android phone
 

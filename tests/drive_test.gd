@@ -5,7 +5,7 @@ extends SceneTree
 ##   cones on the lot, and each gate lies ahead of the previous one.
 ## Rules (direct checks): off the lot, wrong side of a cone, outside a
 ##   two-cone gate, finishing with a gate skipped -> "Missed a cone".
-## 0) Throttle 1 s, lift 1 s (coast ~half accel), then straight on: the route
+## 0) Finger down 1 s, lift 1 s (coast ~1 m/s^2), then straight on: the route
 ##    turns away, so this must end in a DNF.
 ## 1) (skipped: off course is checked directly above)
 ## 2) Restart, autopilot along the racing line: finish, 0 hits, no DNF.
