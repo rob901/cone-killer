@@ -2,7 +2,8 @@ extends Node
 ## Run state for one timed course attempt:
 ## READY -> (Go) COUNTDOWN -> RUNNING -> (finish line) FINISHED -> (Restart) READY.
 ## RUNNING -> DNF if the car leaves the paved lot, passes a standing cone on
-## the wrong side, or reaches the finish having skipped one; the run stops.
+## the wrong side, goes outside a two-cone gate, or reaches the finish having
+## skipped one; the run stops.
 ## Standing cones (gates) must be passed in order.
 ## Each cone the car hits adds PENALTY_SECONDS once per run.
 
@@ -134,7 +135,7 @@ func _physics_process(delta: float) -> void:
 	elif next_gate < course.gates.size():
 		match course.gate_result(next_gate, _prev_pos, pos):
 			1: next_gate += 1
-			-1: _end_dnf("Wrong side of a cone")
+			-1: _end_dnf("Outside a gate" if course.gates[next_gate].get("pair", false) else "Wrong side of a cone")
 	_prev_pos = pos
 
 

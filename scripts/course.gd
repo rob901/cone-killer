@@ -52,6 +52,13 @@ signal finish_crossed(body: Node3D)
 @export var slalom_cone_offset := 0.5
 ## ...and the driving line swings this far out on that side to pass them.
 @export var slalom_line_offset := 2.25
+## Gates (lane change, kink, Chicago box, sweepers) are two standing cones
+## this far apart (centre to centre); the car must pass between them.
+@export var gate_width := 4.5
+## Pointer cones lying outside each gate cone, tips aimed into the gate.
+@export var gate_pointers := 1
+## Closest two consecutive cones on a leg may be, even with no swing between.
+@export var min_knot_gap := 8.0
 
 ## Worked out from the car in _steering_limits() (metres):
 ## tightest turn the driving line may make,
@@ -69,13 +76,18 @@ var lot := Rect2()
 ## Route corners and per-leg element choices from CourseGenerator.
 var route: Array[Vector2] = []
 var legs: Array[Dictionary] = []
+var corners: Array[Dictionary] = []
+## How many of each element and corner type this course ended up with.
+var element_counts := {}
 
 ## Ideal driving line through the course, in driving order. Used by the
 ## headless test's autopilot (and later possibly a ghost car).
 var racing_line := PackedVector2Array()
-## One gate per standing cone, in driving order: {cone, open, travel}
-## (Vector2s). Pass it by crossing the line through the cone, moving along
-## `travel`, on the `open` side.
+## The gates, in driving order. A single standing cone is {cone, open,
+## travel} (Vector2s): pass it by crossing the line through the cone, moving
+## along `travel`, on the `open` side. A two-cone gate is {cone (its centre),
+## open (along the gate line), travel, half (half its width), pair = true}:
+## pass between its two cones; going outside either one is a DNF.
 var gates: Array[Dictionary] = []
 
 var _cones: Array[RigidBody3D] = []
@@ -101,10 +113,10 @@ func build(seed: int) -> void:
 		var s := seed + attempt
 		_clear()
 		var gen := CourseGenerator.new()
-		gen.slalom_gap = Vector2(min_slalom_gap, min_slalom_gap * 1.25)
 		var layout := gen.generate(s)
 		route = layout.route
 		legs = layout.legs
+		corners = layout.corners
 		var finish_z: float = route[route.size() - 1].y
 		lot = Rect2(-lot_width / 2.0, -20.0, lot_width, finish_z + 60.0)
 		_add_ground_and_lot()
@@ -202,6 +214,7 @@ func _clear() -> void:
 		child.queue_free()
 	racing_line.clear()
 	gates.clear()
+	element_counts.clear()
 	_cones.clear()
 	_cone_starts.clear()
 
@@ -222,6 +235,11 @@ func gate_result(i: int, from: Vector2, to: Vector2) -> int:
 	if before >= 0.001 or after < -0.001 or after <= before:
 		return 0
 	var side: float = (to - g.cone).dot(g.open)
+	if g.get("pair", false):
+		var out: float = absf(side) - g.half
+		if out <= 0.0:
+			return 1
+		return -1 if out < gate_reach else 0
 	if side >= -wrong_side_margin:
 		return 1
 	if side > -gate_reach:
@@ -241,14 +259,75 @@ func _build_layout() -> void:
 			_leg(leg_start, route[i], legs[i - 1])
 			leg_start = route[i]
 			continue
-		var radius := maxf(corner_radius, design_radius)
-		var f := _fillet(route[i - 1], route[i], route[i + 1], radius)
-		_leg(leg_start, f.t1, legs[i - 1])
-		_turn(f.center, radius, f.from_deg, f.to_deg)
-		leg_start = f.t2
+		leg_start = _corner(i, leg_start)
 	var last: Vector2 = route[route.size() - 1]
 	_leg(leg_start, last, legs[legs.size() - 1])
 	_finish(last, rad_to_deg(atan2(last.x - leg_start.x, last.y - leg_start.y)))
+
+
+## Lays out the leg up to corner i and the corner itself (the type
+## corners[i] asks for, if it fits); returns where the next leg starts.
+func _corner(i: int, leg_start: Vector2) -> Vector2:
+	var prev := route[i - 1]
+	var apex := route[i]
+	var next := route[i + 1]
+	var base := maxf(corner_radius, design_radius)
+	var spec: Dictionary = corners[i] if i < corners.size() else {}
+	var d1 := (apex - prev).normalized()
+	var d2 := (next - apex).normalized()
+	var turn := d1.angle_to(d2)
+	# Room for the corner: it may start no earlier than the leg does, and
+	# use at most 45% of the next leg (the finish straight is kept clear).
+	var room_in := leg_start.distance_to(apex) - 2.0
+	var room_out := 0.0 if i == route.size() - 2 else apex.distance_to(next) * 0.45
+	match spec.get("type", "turn"):
+		"sweeper":
+			var r: float = base * spec.scale
+			var t := r * tan(absf(turn) / 2.0)
+			if t <= room_in and t <= room_out:
+				var f := _fillet(prev, apex, next, r)
+				_leg(leg_start, f.t1, legs[i - 1])
+				_arc_gates(f.center, r, f.from_deg, f.to_deg)
+				_count("sweeper")
+				return f.t2
+		"decreasing":
+			# Entry arc of scale x base radius for half the turn, then the
+			# base radius. Solve where it must start so it ends on the next leg.
+			var r1: float = base * spec.scale
+			var a1 := _arc_from(Vector2.ZERO, d1, r1, turn / 2.0)
+			var a2 := _arc_from(a1.end, a1.end_dir, base, turn / 2.0)
+			var s: float = d2.cross(a2.end) / d2.cross(d1)
+			var t1 := apex - d1 * s
+			var t2: Vector2 = t1 + a2.end
+			var out: float = (t2 - apex).dot(d2)
+			if s > 0.0 and s <= room_in and out >= 0.0 and out <= room_out:
+				_leg(leg_start, t1, legs[i - 1])
+				var arc1 := _arc_from(t1, d1, r1, turn / 2.0)
+				_arc_gates(arc1.center, r1, arc1.from_deg, arc1.to_deg)
+				var arc2 := _arc_from(arc1.end, arc1.end_dir, base, turn / 2.0)
+				_arc_gates(arc2.center, base, arc2.from_deg, arc2.to_deg, true)
+				_count("decreasing sweeper")
+				return t2
+	var f := _fillet(prev, apex, next, base)
+	_leg(leg_start, f.t1, legs[i - 1])
+	_turn(f.center, base, f.from_deg, f.to_deg)
+	_count("turn")
+	return f.t2
+
+
+func _count(type: String) -> void:
+	element_counts[type] = element_counts.get(type, 0) + 1
+
+
+## An arc starting at `p` heading `dir`, of `radius`, turning `angle`
+## radians (positive = toward +angle, the same sense as Vector2.angle_to):
+## its centre, start/end angles (degrees, from the centre) and end point and
+## heading.
+func _arc_from(p: Vector2, dir: Vector2, radius: float, angle: float) -> Dictionary:
+	var center := p + Vector2(-dir.y, dir.x) * signf(angle) * radius
+	var from := rad_to_deg((p - center).angle())
+	return {"center": center, "from_deg": from, "to_deg": from + rad_to_deg(angle),
+		"end": center + (p - center).rotated(angle), "end_dir": dir.rotated(angle)}
 
 
 ## Rounds the corner at `apex` (between the legs from `prev` and to `next`)
@@ -266,23 +345,138 @@ func _fillet(prev: Vector2, apex: Vector2, next: Vector2, radius: float) -> Dict
 		"from_deg": from, "to_deg": from + rad_to_deg(turn)}
 
 
-## A straight leg from a to b with the element `spec` asks for, centred on
-## the leg. Element types are matched here; add new types as new branches.
+## A straight leg from a to b, filled with the elements `spec` asks for.
+##
+## The driving line is a chain of knots: points along the leg where it is a
+## set distance to the side (driver's right = +) and where a cone or gate
+## sits. Between knots it swings across along half a cosine, which over a
+## distance d with a sideways change h has tightest radius 2 d^2 / (pi^2 h);
+## so consecutive knots are at least pi * sqrt(design_radius * h / 2) apart
+## (_knot_gap). Parts are laid out in order while they fit (each must leave
+## room to swing back to the centre line by the leg's end; one that doesn't
+## fit loses cones, down to two, or is skipped), any room left is
+## filled with slalom cones, and then every gap is stretched evenly so the
+## leg is used end to end.
 func _leg(a: Vector2, b: Vector2, spec: Dictionary) -> void:
 	var length := a.distance_to(b)
-	var d := (b - a) / length
-	match spec.get("type", ""):
+	var fwd := (b - a) / length
+	var knots: Array[Dictionary] = []
+	var used := 0.0
+	var y := 0.0
+	for spec_part in spec.get("parts", []):
+		# If it doesn't fit, try it with fewer cones (down to two).
+		var part: Dictionary = spec_part.duplicate()
+		var pk := _part_knots(part, y)
+		var cost := _knots_cost(pk, y)
+		while used + cost + _knot_gap(pk[pk.size() - 1].y, 0.0) > length and part.get("count", 0) > 2:
+			part.count -= 1
+			pk = _part_knots(part, y)
+			cost = _knots_cost(pk, y)
+		if used + cost + _knot_gap(pk[pk.size() - 1].y, 0.0) > length:
+			continue
+		knots.append_array(pk)
+		_count(part.type)
+		used += cost
+		y = pk[pk.size() - 1].y
+	var filled := false
+	if spec.has("parts"):
+		while true:
+			var side := -signf(y) if y != 0.0 else 1.0
+			var k := {"y": side * slalom_line_offset, "cone": "single", "gap": 1.0}
+			var cost := _knot_gap(y, k.y)
+			if used + cost + _knot_gap(k.y, 0.0) > length:
+				break
+			knots.append(k)
+			if not filled:
+				_count("slalom fill")
+				filled = true
+			used += cost
+			y = k.y
+	if knots.is_empty():
+		_line_point(b)
+		return
+	used += _knot_gap(y, 0.0)
+	var stretch := length / used
+	# Place the knots and their cones, then sample the line between them.
+	var xs: Array[float] = [0.0]
+	var ys: Array[float] = [0.0]
+	var x := 0.0
+	var prev_y := 0.0
+	for k in knots:
+		x += _knot_gap(prev_y, k.y) * k.gap * stretch
+		prev_y = k.y
+		xs.append(x)
+		ys.append(k.y)
+		_knot_cones(a + fwd * x, fwd, k)
+	xs.append(length)
+	ys.append(0.0)
+	var right := Vector2(-fwd.y, fwd.x)  # driver's right (screen right)
+	for i in xs.size() - 1:
+		var d := xs[i + 1] - xs[i]
+		var n := maxi(1, ceili(d / 2.0))
+		for j in range(1, n + 1):
+			var t := float(j) / n
+			var yy := lerpf(ys[i], ys[i + 1], (1.0 - cos(PI * t)) / 2.0)
+			_line_point(a + fwd * (xs[i] + d * t) + right * yy)
+
+
+## Shortest distance between knots `y0` and `y1` metres off the centre line.
+func _knot_gap(y0: float, y1: float) -> float:
+	return maxf(PI * sqrt(design_radius * absf(y1 - y0) / 2.0), min_knot_gap)
+
+
+## Total length a list of knots needs, starting from a knot at `y`.
+func _knots_cost(knots: Array[Dictionary], y: float) -> float:
+	var cost := 0.0
+	for k in knots:
+		cost += _knot_gap(y, k.y) * k.gap
+		y = k.y
+	return cost
+
+
+## The knots for one element `part`, following on from a knot at `y`. Each is
+## {y, cone: "single" (a standing cone on the inside of the line) or "pair"
+## (a gate centred on the line), gap: spacing factor}.
+func _part_knots(part: Dictionary, y: float) -> Array[Dictionary]:
+	var side: float = -signf(y) if y != 0.0 else part.get("side", 1.0)
+	var out: Array[Dictionary] = []
+	var gap: float = part.get("gap", 1.0)
+	match part.type:
 		"slalom":
-			# Fill the leg: as many cones as fit at this spacing, leaving at
-			# least weave_in at each end to swing out to the first cone and
-			# back in after the last.
-			var gap := maxf(spec.gap, min_slalom_gap)
-			var room := length - 2.0 * weave_in
-			if room >= 0.0:
-				var count := int(room / gap) + 1
-				var span := gap * (count - 1)
-				_slalom(a, d, (length - span) / 2.0, count, gap)
-	_line_point(b)
+			for i in part.count:
+				out.append({"y": side * slalom_line_offset, "cone": "single", "gap": gap})
+				side = -side
+		"offset_slalom":
+			# Cones staggered `offset` either side of the centre line.
+			var amp: float = part.offset + slalom_line_offset - slalom_cone_offset
+			for i in part.count:
+				out.append({"y": side * amp, "cone": "single", "gap": gap})
+				side = -side
+		"lane_change":
+			for i in part.count:
+				out.append({"y": side * part.shift, "cone": "pair", "gap": gap})
+				side = -side
+		"chicago_box":
+			# Entry and exit gates to one side; between them the line ducks
+			# out round a cone on the box's near side.
+			var b := slalom_line_offset
+			out.append({"y": side * b, "cone": "pair", "gap": gap})
+			out.append({"y": -side * b, "cone": "single", "gap": gap})
+			out.append({"y": side * b, "cone": "pair", "gap": gap})
+		"kink":
+			out.append({"y": side * part.shift, "cone": "pair", "gap": 1.0})
+	return out
+
+
+## The cones for knot `k` at `p` on a leg heading `fwd`.
+func _knot_cones(p: Vector2, fwd: Vector2, k: Dictionary) -> void:
+	var right := Vector2(-fwd.y, fwd.x)
+	var on_line: Vector2 = p + right * k.y
+	if k.cone == "pair":
+		_add_gate(on_line, right, fwd)
+	else:
+		var open := right * signf(k.y)
+		_add_element(on_line - open * (slalom_line_offset - slalom_cone_offset), open, fwd)
 
 
 ## Adds a point to the racing line, skipping exact repeats (a leg ends where
@@ -290,43 +484,6 @@ func _leg(a: Vector2, b: Vector2, spec: Dictionary) -> void:
 func _line_point(p: Vector2) -> void:
 	if racing_line.is_empty() or racing_line[racing_line.size() - 1].distance_to(p) > 0.01:
 		racing_line.append(p)
-
-
-## Elements alternating either side of the leg from `a` along `fwd`: `count`
-## elements, the first `lead` metres in, `gap` metres apart. The first one
-## opens to the driver's right. The driving line is a smooth weave (sampled
-## every couple of metres): half a cosine out from the centre line over
-## `lead`, a cosine wave through the cones, and half a cosine back in.
-func _slalom(a: Vector2, fwd: Vector2, lead: float, count: int, gap: float) -> void:
-	var right := Vector2(-fwd.y, fwd.x)  # driver's right (screen right)
-	var amp := slalom_line_offset
-	for i in count:
-		var open := right if i % 2 == 0 else -right
-		_add_element(a + fwd * (lead + gap * i) + open * slalom_cone_offset, open, fwd)
-	var span := gap * (count - 1)
-	var last_side := 1.0 if (count - 1) % 2 == 0 else -1.0
-	var end := lead * 2.0 + span
-	# Sample every ~2 m, plus exactly at each cone.
-	var xs: Array[float] = []
-	var samples := ceili(end / 2.0)
-	for i in samples + 1:
-		xs.append(end * i / samples)
-	for i in count:
-		xs.append(lead + gap * i)
-	xs.sort()
-	var prev := -1.0
-	for x in xs:
-		if x - prev < 0.5:
-			continue
-		prev = x
-		var y := 0.0
-		if x < lead:
-			y = amp * (1.0 - cos(PI * x / lead)) / 2.0
-		elif x <= lead + span:
-			y = amp * cos(PI * (x - lead) / gap)
-		else:
-			y = last_side * amp * (1.0 + cos(PI * (x - lead - span) / lead)) / 2.0
-		_line_point(a + fwd * x + right * y)
 
 
 ## A constant-radius turn of the driving line around `center`, from angle
@@ -343,6 +500,22 @@ func _turn(center: Vector2, radius: float, from_deg: float, to_deg: float) -> vo
 		var radial := Vector2(cos(a), sin(a))
 		var travel := Vector2(-radial.y, radial.x) * sweep
 		_add_element(center + radial * (radius - 3.0), radial, travel)
+	var fine := maxi(2, roundi(absf(to_deg - from_deg) / 10.0))
+	for i in fine + 1:
+		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / fine))
+		_line_point(center + Vector2(cos(a), sin(a)) * radius)
+
+
+## A constant-radius arc of the driving line (like _turn) lined with gates
+## about every 20 degrees (at least two). `skip_first` leaves out the gate at
+## the start, for an arc that carries on from another.
+func _arc_gates(center: Vector2, radius: float, from_deg: float, to_deg: float, skip_first := false) -> void:
+	var sweep := 1.0 if to_deg > from_deg else -1.0
+	var steps := maxi(1, roundi(absf(to_deg - from_deg) / 20.0))
+	for i in range(1 if skip_first else 0, steps + 1):
+		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / steps))
+		var radial := Vector2(cos(a), sin(a))
+		_add_gate(center + radial * radius, radial, Vector2(-radial.y, radial.x) * sweep)
 	var fine := maxi(2, roundi(absf(to_deg - from_deg) / 10.0))
 	for i in fine + 1:
 		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / fine))
@@ -395,6 +568,24 @@ func _add_element(at: Vector2, open: Vector2, travel: Vector2) -> void:
 		# Origin is the cone's base, so shift back half its length to centre it.
 		var center := Vector3(p.x, 0.16 * s, p.y) - dir * 0.225 * s
 		_add_cone(Transform3D(lying, center), penalize_pointers)
+
+
+## A gate: two standing cones gate_width apart, centred on `at` along
+## `across`, for a car moving along `travel`. Each has gate_pointers lying
+## outside it, tips aimed into the gate.
+func _add_gate(at: Vector2, across: Vector2, travel: Vector2) -> void:
+	var half := gate_width / 2.0
+	gates.append({"cone": at, "open": across, "travel": travel.normalized(), "half": half, "pair": true})
+	var s := cone_scale
+	for side in [-1.0, 1.0]:
+		var c: Vector2 = at + across * side * half
+		_add_cone(Transform3D(Basis.IDENTITY, Vector3(c.x, 0, c.y)), true)
+		var dir: Vector3 = Vector3(-across.x, 0, -across.y) * side  # toward the gap
+		var lying := Basis(dir.cross(Vector3.UP), dir, Vector3.UP)
+		for i in range(1, gate_pointers + 1):
+			var q: Vector2 = c + across * side * pointer_spacing * i
+			var center: Vector3 = Vector3(q.x, 0.16 * s, q.y) - dir * 0.225 * s
+			_add_cone(Transform3D(lying, center), penalize_pointers)
 
 
 func _add_cone(xform: Transform3D, penalized: bool) -> void:

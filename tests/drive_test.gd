@@ -3,8 +3,8 @@ extends SceneTree
 ##   godot --headless --fixed-fps 60 --script res://tests/drive_test.gd
 ## Layout: racing line never crosses itself, cones clear of it, line and
 ##   cones on the lot, and each gate lies ahead of the previous one.
-## Rules (direct checks): off the lot, wrong side of a gate, finishing with a
-##   gate skipped -> "Missed a cone".
+## Rules (direct checks): off the lot, wrong side of a cone, outside a
+##   two-cone gate, finishing with a gate skipped -> "Missed a cone".
 ## 0) Throttle 1 s, lift 1 s (coast ~half accel), then straight on: the route
 ##    turns away, so this must end in a DNF.
 ## 1) (skipped: off course is checked directly above)
@@ -185,11 +185,34 @@ func _edge_margin(r: Rect2, p: Vector2) -> float:
 func _check_rules() -> void:
 	var lot: Rect2 = _course.lot
 	var off_ok: bool = _course.is_off_course(Vector2(lot.end.x + 1, 100)) and not _course.is_off_course(lot.get_center())
-	var g: Dictionary = _course.gates[0]
+	var single := -1
+	var pair := -1
+	for i in _course.gates.size():
+		if _course.gates[i].get("pair", false):
+			pair = i if pair < 0 else pair
+		elif single < 0:
+			single = i
+	var g: Dictionary = _course.gates[single]
 	var before: Vector2 = g.cone - g.travel * 2.0
 	var after: Vector2 = g.cone + g.travel * 2.0
-	var open_ok: bool = _course.gate_result(0, before + g.open * 3, after + g.open * 3) == 1
-	var wrong_ok: bool = _course.gate_result(0, before - g.open * 3, after - g.open * 3) == -1
+	var open_ok: bool = _course.gate_result(single, before + g.open * 3, after + g.open * 3) == 1
+	var wrong_ok: bool = _course.gate_result(single, before - g.open * 3, after - g.open * 3) == -1
+	# Two-cone gate: between passes; outside either cone is a DNF.
+	var p: Dictionary = _course.gates[pair]
+	var pb: Vector2 = p.cone - p.travel * 2.0
+	var pa: Vector2 = p.cone + p.travel * 2.0
+	var outside: float = p.half + 0.5
+	var gate_ok: bool = _course.gate_result(pair, pb, pa) == 1 \
+		and _course.gate_result(pair, pb + p.open * outside, pa + p.open * outside) == -1 \
+		and _course.gate_result(pair, pb - p.open * outside, pa - p.open * outside) == -1
+	print("RULES: two-cone gate: between passes, outside either cone = DNF: %s (expect true)" % gate_ok)
+	_race.next_gate = pair
+	_race._prev_pos = pb + p.open * outside
+	_race.state = _race.State.RUNNING
+	_car.global_position = Vector3(pa.x + p.open.x * outside, 0.3, pa.y + p.open.y * outside)
+	_race._physics_process(0.0)
+	print("RULES: car driven outside a gate -> '%s' (expect 'Outside a gate')" % _race.dnf_reason)
+	_race.restart()
 	# Reach the finish with no gates passed -> "Missed a cone".
 	_race.start()
 	_race._run_id += 1  # cancel the countdown; drive state by hand

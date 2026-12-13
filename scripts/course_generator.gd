@@ -18,17 +18,28 @@ var lot_half_width := 65.0
 var edge_margin := 22.0
 ## Total route length is picked from this range (metres).
 var target_length := Vector2(480, 660)
-## Spacing range for slalom cones; each leg picks its own, and course.gd
-## fills the whole leg at that spacing, so there are no long empty stretches.
-var slalom_gap := Vector2(20, 28)
 ## Chance the route crosses to the other side at the next corner (otherwise
 ## it moves along the same side).
 var cross_chance := 0.85
 
 
-## Returns {"route": Array[Vector2], "legs": Array[Dictionary]}. legs[i] is
-## the element for the leg route[i] -> route[i + 1]: {} for none, or
-## {"type": "slalom", "gap": metres between cones}.
+## Returns {"route": Array[Vector2], "legs": Array[Dictionary],
+## "corners": Array[Dictionary]}.
+## legs[i] is what fills the leg route[i] -> route[i + 1]: {} for nothing, or
+## {"parts": [part, ...]}, element picks in driving order. course.gd lays out
+## as many as fit and fills any room left with slalom cones. Parts:
+##   {"type": "slalom", "count": n, "gap": spacing factor (1 = tightest)}
+##   {"type": "offset_slalom", "count": n, "offset": cone stagger (m), "gap"}
+##   {"type": "lane_change", "count": n gates, "shift": m off centre, "gap"}
+##   {"type": "chicago_box", "gap"}
+##   {"type": "kink", "shift": m off centre}
+## Each part also has "side" (+1 = starts to the driver's right), used when it
+## starts from the centre line (otherwise it alternates from the last cone).
+## corners[i] is the corner at route[i]: {"type": "turn"} (cones inside the
+## line), {"type": "sweeper", "scale": radius factor} (lined with gates) or
+## {"type": "decreasing", "scale": entry radius factor} (tightens to the base
+## radius halfway round). course.gd falls back to "turn" if a bigger corner
+## doesn't fit.
 func generate(seed: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -56,11 +67,68 @@ func generate(seed: int) -> Dictionary:
 	route.append(home)
 	route.append(home + Vector2(0, 20))
 
-	# Every leg between the start and finish straights gets a slalom.
+	# Every leg between the start and finish straights gets elements.
 	var legs: Array[Dictionary] = []
 	for i in route.size() - 1:
 		if i == 0 or i == route.size() - 2:
 			legs.append({})
-		else:
-			legs.append({"type": "slalom", "gap": rng.randf_range(slalom_gap.x, slalom_gap.y)})
-	return {"route": route, "legs": legs}
+			continue
+		var parts: Array[Dictionary] = []
+		for k in 3:
+			parts.append(_part(rng))
+		legs.append({"parts": parts})
+	var corners: Array[Dictionary] = []
+	for i in route.size():
+		corners.append(_corner(rng) if i > 0 and i < route.size() - 1 else {})
+	return {"route": route, "legs": legs, "corners": corners}
+
+
+## Relative chance of each element type on a leg.
+var part_weights := {"slalom": 3.0, "offset_slalom": 2.0, "lane_change": 2.0,
+	"chicago_box": 1.5, "kink": 1.5}
+## Relative chance of each corner type.
+var corner_weights := {"turn": 4.0, "sweeper": 3.5, "decreasing": 2.5}
+
+
+func _pick(rng: RandomNumberGenerator, weights: Dictionary) -> String:
+	var total := 0.0
+	for w in weights.values():
+		total += w
+	var r := rng.randf() * total
+	for key in weights:
+		r -= weights[key]
+		if r <= 0.0:
+			return key
+	return weights.keys()[0]
+
+
+func _part(rng: RandomNumberGenerator) -> Dictionary:
+	var type := _pick(rng, part_weights)
+	var part := {"type": type, "side": 1.0 if rng.randf() < 0.5 else -1.0}
+	match type:
+		"slalom":
+			part.count = rng.randi_range(3, 6)
+			part.gap = rng.randf_range(1.0, 1.25)
+		"offset_slalom":
+			part.count = rng.randi_range(3, 5)
+			part.offset = rng.randf_range(2.0, 3.5)
+			part.gap = rng.randf_range(1.0, 1.2)
+		"lane_change":
+			part.count = rng.randi_range(2, 4)
+			part.shift = rng.randf_range(2.0, 3.5)
+			part.gap = rng.randf_range(1.0, 1.2)
+		"chicago_box":
+			part.gap = rng.randf_range(1.0, 1.1)
+		"kink":
+			part.shift = rng.randf_range(2.0, 4.0)
+	return part
+
+
+func _corner(rng: RandomNumberGenerator) -> Dictionary:
+	var type := _pick(rng, corner_weights)
+	match type:
+		"sweeper":
+			return {"type": type, "scale": rng.randf_range(1.5, 2.4)}
+		"decreasing":
+			return {"type": type, "scale": rng.randf_range(1.8, 2.6)}
+	return {"type": type}

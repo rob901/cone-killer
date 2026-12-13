@@ -49,6 +49,7 @@ func _check_layouts() -> void:
 	var gaps: Array[float] = []  # driving distance between consecutive standing cones
 	var worst_gap := {"gap": 0.0, "seed": 0}
 	var tightest := {"radius": INF, "seed": 0}
+	var kinds := {}
 	for seed in range(1, LAYOUTS + 1):
 		_course.build(seed)
 		if _course.course_seed != seed:
@@ -62,6 +63,8 @@ func _check_layouts() -> void:
 		for i in line.size() - 1:
 			length += line[i].distance_to(line[i + 1])
 		lengths.append(length)
+		for k in _course.element_counts:
+			kinds[k] = kinds.get(k, 0) + _course.element_counts[k]
 		cones.append(_course._cones.size())
 		var g := _gate_gaps(_course)
 		gaps.append_array(g)
@@ -80,6 +83,7 @@ func _check_layouts() -> void:
 	var a: PackedVector2Array = _course.racing_line.duplicate()
 	_course.build(42)
 	var same: bool = a == _course.racing_line
+	print("ELEMENTS over %d courses: %s" % [LAYOUTS, kinds])
 	gaps.sort()
 	print("GAPS between standing cones (driving distance): median %.0f m, 90%% under %.0f m, 99%% under %.0f m, longest %.0f m (course #%d)" % [
 		gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.9)], gaps[int(gaps.size() * 0.99)], worst_gap.gap, worst_gap.seed])
@@ -99,7 +103,7 @@ func _physics_process(delta: float) -> bool:
 		if _drive_i >= _drive_seeds.size():
 			print("DRIVES: %d courses, %d failed (DNF or hits); times %.1f-%.1f s" % [
 				_drive_seeds.size(), _drive_fails, _times.min() if _times else 0.0, _times.max() if _times else 0.0])
-			print("GENERATOR TEST: %s" % ("PASS" if _drive_fails == 0 else "FAIL"))
+			print("GENERATOR TEST: %s" % ("PASS" if _drive_fails == 0 and _times.size() == DRIVES else "FAIL"))
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_save.cfg"))
 			return true
 		_race.new_course(_drive_seeds[_drive_i])
