@@ -33,12 +33,17 @@ var cross_chance := 0.85
 ##   {"type": "lane_change", "count": n gates, "shift": m off centre, "gap"}
 ##   {"type": "chicago_box", "gap"}
 ##   {"type": "kink", "shift": m off centre}
+##   {"type": "chicane", "shift": m the middle jogs to the side}
+##   {"type": "corridor", "count": n gates, "shift": m off centre}
+##   {"type": "funnel", "shift": m off centre} (gates narrowing)
+##   {"type": "pinch", "shift": m off centre} (one narrow gate)
 ## Each part also has "side" (+1 = starts to the driver's right), used when it
 ## starts from the centre line (otherwise it alternates from the last cone).
 ## corners[i] is the corner at route[i]: {"type": "turn"} (cones inside the
 ## line), {"type": "sweeper", "scale": radius factor} (lined with gates) or
 ## {"type": "decreasing", "scale": entry radius factor} (tightens to the base
-## radius halfway round). course.gd falls back to "turn" if a bigger corner
+## radius halfway round) or {"type": "increasing", "scale": exit radius
+## factor} (opens out from the base radius halfway round). course.gd falls back to "turn" if a bigger corner
 ## doesn't fit.
 func generate(seed: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
@@ -85,9 +90,11 @@ func generate(seed: int) -> Dictionary:
 
 ## Relative chance of each element type on a leg.
 var part_weights := {"slalom": 3.0, "offset_slalom": 2.0, "lane_change": 2.0,
-	"chicago_box": 1.5, "kink": 1.5}
+	"chicago_box": 1.5, "kink": 1.5, "chicane": 1.5, "corridor": 1.0,
+	"funnel": 1.0, "pinch": 1.0}
 ## Relative chance of each corner type.
-var corner_weights := {"turn": 4.0, "sweeper": 3.5, "decreasing": 2.5}
+var corner_weights := {"turn": 4.0, "sweeper": 3.5, "decreasing": 2.0,
+	"increasing": 2.0}
 
 
 func _pick(rng: RandomNumberGenerator, weights: Dictionary) -> String:
@@ -121,6 +128,15 @@ func _part(rng: RandomNumberGenerator) -> Dictionary:
 			part.gap = rng.randf_range(1.0, 1.1)
 		"kink":
 			part.shift = rng.randf_range(2.0, 4.0)
+		"chicane":
+			part.shift = rng.randf_range(3.0, 4.5)
+		"corridor":
+			part.count = rng.randi_range(3, 5)
+			part.shift = rng.randf_range(0.0, 2.5)
+		"funnel":
+			part.shift = rng.randf_range(0.0, 2.0)
+		"pinch":
+			part.shift = rng.randf_range(0.0, 1.5)
 	return part
 
 
@@ -129,6 +145,6 @@ func _corner(rng: RandomNumberGenerator) -> Dictionary:
 	match type:
 		"sweeper":
 			return {"type": type, "scale": rng.randf_range(1.5, 2.4)}
-		"decreasing":
+		"decreasing", "increasing":
 			return {"type": type, "scale": rng.randf_range(1.8, 2.6)}
 	return {"type": type}

@@ -57,6 +57,9 @@ signal finish_crossed(body: Node3D)
 @export var gate_width := 4.5
 ## Pointer cones lying outside each gate cone, tips aimed into the gate.
 @export var gate_pointers := 1
+## Narrowest gate (pinch gate, end of a funnel), centre to centre. The car is
+## about 1.3 m wide.
+@export var pinch_width := 3.2
 ## Closest two consecutive cones on a leg may be, even with no swing between.
 @export var min_knot_gap := 8.0
 
@@ -290,12 +293,17 @@ func _corner(i: int, leg_start: Vector2) -> Vector2:
 				_arc_gates(f.center, r, f.from_deg, f.to_deg)
 				_count("sweeper")
 				return f.t2
-		"decreasing":
-			# Entry arc of scale x base radius for half the turn, then the
-			# base radius. Solve where it must start so it ends on the next leg.
+		"decreasing", "increasing":
+			# Two arcs, half the turn each: scale x base radius then the base
+			# radius (decreasing), or the other way round (increasing).
+			# Solve where it must start so it ends on the next leg.
 			var r1: float = base * spec.scale
+			var r2 := base
+			if spec.type == "increasing":
+				r2 = r1
+				r1 = base
 			var a1 := _arc_from(Vector2.ZERO, d1, r1, turn / 2.0)
-			var a2 := _arc_from(a1.end, a1.end_dir, base, turn / 2.0)
+			var a2 := _arc_from(a1.end, a1.end_dir, r2, turn / 2.0)
 			var s: float = d2.cross(a2.end) / d2.cross(d1)
 			var t1 := apex - d1 * s
 			var t2: Vector2 = t1 + a2.end
@@ -304,9 +312,9 @@ func _corner(i: int, leg_start: Vector2) -> Vector2:
 				_leg(leg_start, t1, legs[i - 1])
 				var arc1 := _arc_from(t1, d1, r1, turn / 2.0)
 				_arc_gates(arc1.center, r1, arc1.from_deg, arc1.to_deg)
-				var arc2 := _arc_from(arc1.end, arc1.end_dir, base, turn / 2.0)
-				_arc_gates(arc2.center, base, arc2.from_deg, arc2.to_deg, true)
-				_count("decreasing sweeper")
+				var arc2 := _arc_from(arc1.end, arc1.end_dir, r2, turn / 2.0)
+				_arc_gates(arc2.center, r2, arc2.from_deg, arc2.to_deg, true)
+				_count(spec.type + " sweeper")
 				return t2
 	var f := _fillet(prev, apex, next, base)
 	_leg(leg_start, f.t1, legs[i - 1])
@@ -465,6 +473,24 @@ func _part_knots(part: Dictionary, y: float) -> Array[Dictionary]:
 			out.append({"y": side * b, "cone": "pair", "gap": gap})
 		"kink":
 			out.append({"y": side * part.shift, "cone": "pair", "gap": 1.0})
+		"chicane":
+			# Lined jog: a gate just off centre, two gates held over to the
+			# other side, then back.
+			out.append({"y": -side * 1.5, "cone": "pair", "gap": 1.0})
+			out.append({"y": side * part.shift, "cone": "pair", "gap": 1.0})
+			out.append({"y": side * part.shift, "cone": "pair", "gap": 1.25})
+			out.append({"y": -side * 1.5, "cone": "pair", "gap": 1.0})
+		"corridor":
+			# A straight lined with gates: flat out.
+			for i in part.count:
+				out.append({"y": side * part.shift, "cone": "pair", "gap": 1.0 if i == 0 else 1.5})
+		"funnel":
+			# Three gates in a row, each narrower than the last.
+			for w in [2.0, 1.5, 1.0]:
+				out.append({"y": side * part.shift, "cone": "pair", "gap": 1.0 if w == 2.0 else 1.5,
+					"width": pinch_width * w})
+		"pinch":
+			out.append({"y": side * part.shift, "cone": "pair", "gap": 1.0, "width": pinch_width})
 	return out
 
 
@@ -473,7 +499,7 @@ func _knot_cones(p: Vector2, fwd: Vector2, k: Dictionary) -> void:
 	var right := Vector2(-fwd.y, fwd.x)
 	var on_line: Vector2 = p + right * k.y
 	if k.cone == "pair":
-		_add_gate(on_line, right, fwd)
+		_add_gate(on_line, right, fwd, k.get("width", gate_width))
 	else:
 		var open := right * signf(k.y)
 		_add_element(on_line - open * (slalom_line_offset - slalom_cone_offset), open, fwd)
@@ -570,11 +596,11 @@ func _add_element(at: Vector2, open: Vector2, travel: Vector2) -> void:
 		_add_cone(Transform3D(lying, center), penalize_pointers)
 
 
-## A gate: two standing cones gate_width apart, centred on `at` along
+## A gate: two standing cones `width` apart, centred on `at` along
 ## `across`, for a car moving along `travel`. Each has gate_pointers lying
 ## outside it, tips aimed into the gate.
-func _add_gate(at: Vector2, across: Vector2, travel: Vector2) -> void:
-	var half := gate_width / 2.0
+func _add_gate(at: Vector2, across: Vector2, travel: Vector2, width := gate_width) -> void:
+	var half := width / 2.0
 	gates.append({"cone": at, "open": across, "travel": travel.normalized(), "half": half, "pair": true})
 	var s := cone_scale
 	for side in [-1.0, 1.0]:
