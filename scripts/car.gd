@@ -64,6 +64,9 @@ var input_override := false
 var override_steer := 0.0
 var override_throttle := false
 var steer_input := 0.0
+## The steering the driver is asking for this frame (-1 = full left, 1 = full
+## right), before the grip limit. The chase camera turns its view toward it.
+var driver_input := 0.0
 var _touch_index := -1
 var _touch_start_x := 0.0
 var _start_transform: Transform3D
@@ -140,6 +143,7 @@ func _physics_process(delta: float) -> void:
 	var input := steer_input if _touch_index != -1 else Input.get_axis("ui_left", "ui_right")
 	if input_override:
 		input = override_steer
+	driver_input = input
 	var limit := steer_limit(absf(forward_speed()))
 	# Positive VehicleBody3D steering turns left, so screen-right input is negated.
 	steering = move_toward(steering, -input * limit, steer_rate * delta)
