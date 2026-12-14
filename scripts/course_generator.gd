@@ -59,11 +59,20 @@ func generate(seed: int) -> Dictionary:
 	var length := 30.0 * length_scale
 	var side := 1.0 if rng.randf() < 0.5 else -1.0
 
-	# Zigzag corners until there's just room left for the run home.
+	# Zigzag corners until there's just room left for the run home. Some
+	# legs are slalom straights instead: nearly straight ahead and long
+	# enough for a 3-5 cone slalom (about 42 m per cone at 22 m/s, scaled).
+	var slalom_at := {}  # leg index -> cone count
 	while length < target - 100.0 * length_scale:
 		var prev: Vector2 = route[route.size() - 1]
 		var x := side * rng.randf_range(12.0, max_x)
 		var dz := maxf(absf(x - prev.x) / max_tan * rng.randf_range(1.05, 1.4) * length_scale, 60.0 * length_scale)
+		var leg := route.size() - 1
+		if leg > 0 and not slalom_at.has(leg - 1) and rng.randf() < slalom_leg_chance:
+			var n := rng.randi_range(3, 5)
+			x = clampf(prev.x + rng.randf_range(-8.0, 8.0), -max_x, max_x)
+			dz = ((n - 1) * 42.0 + 65.0) * length_scale * rng.randf_range(1.0, 1.1)
+			slalom_at[leg] = n
 		var p := Vector2(x, prev.y + dz)
 		length += prev.distance_to(p)
 		route.append(p)
@@ -81,6 +90,10 @@ func generate(seed: int) -> Dictionary:
 	for i in route.size() - 1:
 		if i == 0 or i == route.size() - 2:
 			legs.append({})
+			continue
+		if slalom_at.has(i):
+			legs.append({"parts": [{"type": "slalom", "count": slalom_at[i],
+				"side": 1.0 if rng.randf() < 0.5 else -1.0, "gap": 1.0}]})
 			continue
 		# Up to three picks, no type twice on the same leg.
 		var parts: Array[Dictionary] = []
@@ -104,10 +117,14 @@ func generate(seed: int) -> Dictionary:
 	return {"route": route, "legs": legs, "corners": corners}
 
 
+## Chance a leg is a slalom straight.
+var slalom_leg_chance := 0.3
 ## Chance the leg after a tight turn opens with an acceleration run.
 var launch_chance := 0.4
 ## Relative chance of each element type on a leg.
-var part_weights := {"slalom": 3.0, "offset_slalom": 2.0, "lane_change": 2.0,
+## (Slaloms get their own straights, slalom_leg_chance; legs are also
+## topped up with slalom cones.)
+var part_weights := {"offset_slalom": 2.0, "lane_change": 2.0,
 	"chicago_box": 1.5, "kink": 1.5, "chicane": 1.5, "corridor": 1.0,
 	"pinch": 1.0}
 ## Relative chance of each corner type.

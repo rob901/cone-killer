@@ -93,8 +93,8 @@ func _check_layouts() -> void:
 	print("ELEMENTS over %d courses: %s" % [LAYOUTS, kinds])
 	gaps.sort()
 	var over := gaps.filter(func(x): return x > 1.3).size()
-	print("GAPS between cones at top speed (not counting the start straight or %d acceleration runs): median %.2f s, 90%% under %.2f s, 99%% under %.2f s, longest %.2f s (course #%d); %d over 1.3 s (a slalom weave alone needs %.2f s; wider swings need more); dead gaps (longer than 1.2 s and 25%% more than the swing needs): %d (expect 0)" % [
-		runs, gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.9)], gaps[int(gaps.size() * 0.99)], worst_gap.gap, worst_gap.seed, over, _course.min_slalom_gap / _car.max_speed, _long_gaps])
+	print("GAPS between cones at top speed (not counting the start straight or %d acceleration runs): median %.2f s, 90%% under %.2f s, 99%% under %.2f s, longest %.2f s (course #%d); %d over 1.3 s (slaloms run ~1.9 s per cone by design; wide swings need more too); dead gaps (longer than 1.2 s and 25%% more than the swing needs): %d (expect 0)" % [
+		runs, gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.9)], gaps[int(gaps.size() * 0.99)], worst_gap.gap, worst_gap.seed, over, _long_gaps])
 	var full_lock: float = _car.max_speed * _car.max_speed / _car.max_lateral_accel
 	print("STEERING: tightest turn on any driving line %.1f m (course #%d); design limit %.1f m; car's full lock at top speed %.1f m -> needs at most %.0f%% lock flat out (slalom gap >= %.1f m, swing-in %.1f m)" % [
 		tightest.radius, tightest.seed, _course.design_radius, full_lock, 100.0 * full_lock / tightest.radius, _course.min_slalom_gap, _course.weave_in])

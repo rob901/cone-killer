@@ -230,6 +230,27 @@ func _check_rules() -> void:
 	_race._physics_process(0.0)
 	print("RULES: car driven outside a gate -> '%s' (expect 'Outside a gate')" % _race.dnf_reason)
 	_race.restart()
+	# Slalom cone: the wrong side is off course.
+	var sl := -1
+	for i in _course.gates.size():
+		if _course.gates[i].get("slalom", false):
+			sl = i
+			break
+	if sl < 0:
+		print("RULES: slalom: course has no slalom")
+	else:
+		var sg: Dictionary = _course.gates[sl]
+		var sb: Vector2 = sg.cone - sg.travel * 2.0 - sg.open * 2.0
+		var sa: Vector2 = sg.cone + sg.travel * 2.0 - sg.open * 2.0
+		_race.start()
+		_race._run_id += 1
+		_race.next_gate = sl
+		_race._prev_pos = sb
+		_race.state = _race.State.RUNNING
+		_car.global_position = Vector3(sa.x, 0.3, sa.y)
+		_race._physics_process(0.0)
+		print("RULES: car driven the wrong side of a slalom cone -> '%s' (expect 'Off course')" % _race.dnf_reason)
+		_race.restart()
 	# Reach the finish with no gates passed -> "Missed a cone".
 	_race.start()
 	_race._run_id += 1  # cancel the countdown; drive state by hand

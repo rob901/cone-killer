@@ -73,6 +73,17 @@ signal finish_crossed(body: Node3D)
 ## its cones about this far apart (3 to 9 of them).
 @export var sweeper_wall_offset := 3.5
 @export var sweeper_wall_spacing := 14.0
+## Slaloms: the driving line swings this far either side of the cones...
+@export var slalom_swing := 2.25
+## ...and at its peaks needs this share of full lock at the speed the car
+## has there (more = cones closer together; 0.25 is just past the steering
+## dead zone, so the car barely slows).
+@export var slalom_steer := 0.25
+## Most cones in one slalom (the leg filler stops there).
+@export var max_slalom_cones := 5
+## Acceleration (m/s^2) assumed when working out how fast the car is going
+## along a leg (a little under the car's real flat-out acceleration).
+@export var plan_accel := 12.0
 ## How far inside the driving line a turn's cones sit.
 @export var turn_cone_inset := 3.75
 
@@ -96,6 +107,10 @@ var walls: Array[PackedVector2Array] = []
 ## Gaps on legs longer than both max_gap and what their swing needs (should
 ## stay 0; generator_test checks).
 var dead_gaps := 0
+## Speed the car is expected to have at the start of the next leg (m/s).
+var _leg_speed := 0.0
+var _car: Node
+var _wheelbase := 1.56
 
 ## Key for this course's saved best time (one per seed).
 var course_id := ""
@@ -171,7 +186,9 @@ func _steering_limits() -> void:
 	var grip := 25.0
 	var slowest_radius := 4.0
 	var car := get_node_or_null(car_path)
+	_car = car
 	if car:
+		_wheelbase = car._wheelbase
 		speed = car.max_speed
 		grip = car.max_lateral_accel
 		slowest_radius = car.min_turn_radius
@@ -288,6 +305,7 @@ func gate_result(i: int, from: Vector2, to: Vector2) -> int:
 func _build_layout() -> void:
 	_add_line(Vector2(0, 1.5), 0, Color(0.68, 0.68, 0.66))
 	_line_point(route[0])
+	_leg_speed = 0.0
 	var leg_start: Vector2 = route[0]
 	for i in range(1, route.size() - 1):
 		var d1 := (route[i] - route[i - 1]).normalized()
@@ -329,6 +347,7 @@ func _corner(i: int, leg_start: Vector2) -> Vector2:
 				var f := _fillet(prev, apex, next, r)
 				_leg(leg_start, f.t1, legs[i - 1])
 				_sweeper([{"center": f.center, "radius": r, "from_deg": f.from_deg, "to_deg": f.to_deg}], 0)
+				_leg_speed = minf(_leg_speed, corner_speed(r))
 				_count("sweeper")
 				return f.t2
 		"decreasing", "increasing":
@@ -354,11 +373,14 @@ func _corner(i: int, leg_start: Vector2) -> Vector2:
 				arc2.radius = r2
 				# The apex cone goes on the tighter half.
 				_sweeper([arc1, arc2], 1 if spec.type == "decreasing" else 0)
+				_leg_speed = minf(_leg_speed, corner_speed(base))
 				_count(spec.type + " sweeper")
 				return t2
 	var f := _fillet(prev, apex, next, base)
 	_leg(leg_start, f.t1, legs[i - 1])
 	_turn(f.center, base, f.from_deg, f.to_deg)
+	if absf(rad_to_deg(turn)) >= 15.0:
+		_leg_speed = minf(_leg_speed, corner_speed(base))
 	_count("turn")
 	return f.t2
 
@@ -408,67 +430,72 @@ func _fillet(prev: Vector2, apex: Vector2, next: Vector2, radius: float) -> Dict
 func _leg(a: Vector2, b: Vector2, spec: Dictionary) -> void:
 	var length := a.distance_to(b)
 	var fwd := (b - a) / length
+	var v0 := _leg_speed
+	_leg_speed = _speed_after(v0, length)
 	var knots: Array[Dictionary] = []
 	var used := 0.0
 	var y := 0.0
 	for spec_part in spec.get("parts", []):
 		# If it doesn't fit, try it with fewer cones (down to two).
 		var part: Dictionary = spec_part.duplicate()
-		var pk := _part_knots(part, y)
-		var cost := _knots_cost(pk, y)
-		while used + cost + _knot_gap(pk[pk.size() - 1].y, 0.0) > length and part.get("count", 0) > 2:
+		var pk := _part_knots(part, y, used, v0, knots)
+		while used + _knots_cost(pk) + _knot_gap(pk[pk.size() - 1].y, 0.0) > length and part.get("count", 0) > 2:
 			part.count -= 1
-			pk = _part_knots(part, y)
-			cost = _knots_cost(pk, y)
-		if used + cost + _knot_gap(pk[pk.size() - 1].y, 0.0) > length:
+			pk = _part_knots(part, y, used, v0, knots)
+		if used + _knots_cost(pk) + _knot_gap(pk[pk.size() - 1].y, 0.0) > length:
 			continue
 		knots.append_array(pk)
 		_count(part.type)
-		used += cost
+		used += _knots_cost(pk)
 		y = pk[pk.size() - 1].y
-	# Fill the room left with slalom cones carrying on the weave: full swings
-	# while they fit, then one smaller swing if that fits, so the leftover
-	# that gets spread over the gaps stays small.
-	var filled := false
+	# Fill the room left with a slalom (carrying on one that's already
+	# going), one cone at a time while each fits.
 	if spec.has("parts"):
-		var amp := slalom_line_offset
-		while amp > 0.0:
-			var side := -signf(y) if y != 0.0 else 1.0
-			var k := {"y": side * amp, "cone": "single", "gap": 1.0}
-			var cost := _knot_gap(y, k.y)
-			if used + cost + _knot_gap(k.y, 0.0) > length:
-				amp = _fill_amp(y, length - used)
-				continue
-			knots.append(k)
+		var filled := false
+		while true:
+			# A slalom is at most max_slalom_cones long.
+			var run_len := 0
+			for j in range(knots.size() - 1, -1, -1):
+				if knots[j].cone != "slalom":
+					break
+				run_len += 1
+			if run_len >= max_slalom_cones:
+				break
+			var pk := _part_knots({"type": "slalom", "count": 1, "side": 1.0}, y, used, v0, knots)
+			if used + _knots_cost(pk) + _knot_gap(pk[0].y, 0.0) > length:
+				break
+			knots.append_array(pk)
+			used += _knots_cost(pk)
+			y = pk[0].y
 			if not filled:
 				_count("slalom fill")
 				filled = true
-			used += cost
-			y = k.y
-			if amp < slalom_line_offset:
-				break
 	if knots.is_empty() and not spec.has("parts"):
 		_line_point(b)  # start and finish straights stay open
 		return
 	used += _knot_gap(y, 0.0)
-	# Room left over is spread over every gap, except on a leg that opens
-	# with a run to accelerate in: there it goes into that run first.
+	# Room left over is spread over every gap (at most 20% longer each); the
+	# rest, or all of it on a leg flagged "launch", becomes an open run at
+	# the start of the leg to accelerate in.
 	var spare := length - used
-	var run := minf(spare, launch_run_time * _top_speed) if spec.get("launch", false) else 0.0
+	var run := 0.0
+	if spec.get("launch", false):
+		run = minf(spare, launch_run_time * _top_speed)
 	var stretch := (length - run) / used
+	if stretch > 1.2:
+		stretch = 1.2
+		run = length - used * stretch
 	var xs: Array[float] = [0.0]
 	var ys: Array[float] = [0.0]
 	var x := run
-	var prev_y := 0.0
 	for k in knots:
-		x += _knot_gap(prev_y, k.y) * k.gap * stretch
-		prev_y = k.y
+		x += k.d * stretch
 		xs.append(x)
 		ys.append(k.y)
 	xs.append(length)
 	ys.append(0.0)
 	var right := Vector2(-fwd.y, fwd.x)  # driver's right (screen right)
-	if run > 0.0:
+	if run > 0.5:
 		open_runs.append([a, a + fwd * xs[1]])
 		_count("open run")
 	# Cones, in driving order. A gap that's longer than max_gap and more than
@@ -476,7 +503,8 @@ func _leg(a: Vector2, b: Vector2, spec: Dictionary) -> void:
 	# generator_test).
 	for i in xs.size() - 1:
 		var d := xs[i + 1] - xs[i]
-		if not (i == 0 and run > 0.0) and d > max_gap and d > _knot_gap(ys[i], ys[i + 1]) * 1.25:
+		var need: float = knots[i].d if i < knots.size() else _knot_gap(ys[i], 0.0)
+		if not (i == 0 and run > 0.5) and d > max_gap and d > need * 1.25:
 			dead_gaps += 1
 		if i < knots.size():
 			_knot_cones(a + fwd * xs[i + 1], fwd, knots[i])
@@ -489,50 +517,77 @@ func _leg(a: Vector2, b: Vector2, spec: Dictionary) -> void:
 			_line_point(a + fwd * (xs[i] + d * t) + right * yy)
 
 
-## Biggest slalom swing (to the other side of `y`, at least 0.75 m) whose
-## knot and the return to the centre line fit in `room`; 0 if none does.
-func _fill_amp(y: float, room: float) -> float:
-	var lo := 0.75
-	var hi := slalom_line_offset
-	var fits := func(amp: float) -> bool:
-		var k := (-signf(y) if y != 0.0 else 1.0) * amp
-		return _knot_gap(y, k) + _knot_gap(k, 0.0) <= room
-	if not fits.call(lo):
-		return 0.0
-	for i in 12:
-		var mid := (lo + hi) / 2.0
-		if fits.call(mid):
-			lo = mid
-		else:
-			hi = mid
-	return lo
+## Shortest distance between knots `y0` and `y1` metres off the centre line,
+## for a swing that may turn as tight as `radius` (default design_radius).
+func _knot_gap(y0: float, y1: float, radius := -1.0) -> float:
+	var r := design_radius if radius < 0.0 else radius
+	return maxf(PI * sqrt(r * absf(y1 - y0) / 2.0), min_knot_gap)
 
 
-## Shortest distance between knots `y0` and `y1` metres off the centre line.
-func _knot_gap(y0: float, y1: float) -> float:
-	return maxf(PI * sqrt(design_radius * absf(y1 - y0) / 2.0), min_knot_gap)
-
-
-## Total length a list of knots needs, starting from a knot at `y`.
-func _knots_cost(knots: Array[Dictionary], y: float) -> float:
+## Total length a list of knots needs (each knot's "d").
+func _knots_cost(knots: Array[Dictionary]) -> float:
 	var cost := 0.0
 	for k in knots:
-		cost += _knot_gap(y, k.y) * k.gap
-		y = k.y
+		cost += k.d
 	return cost
+
+
+## Speed (m/s) after accelerating flat out for `dist` metres from `v0`.
+func _speed_after(v0: float, dist: float) -> float:
+	return minf(_top_speed, sqrt(v0 * v0 + 2.0 * plan_accel * dist))
+
+
+## Turning radius when steering `amount` of full lock at `speed`.
+func _radius_at(speed: float, amount: float) -> float:
+	var limit := atan(_wheelbase / maxf(4.0, speed * speed / 25.0))
+	if _car:
+		limit = _car.steer_limit(speed)
+	return _wheelbase / tan(limit * amount)
+
+
+## The fastest a car can hold a turn of `radius` with the steering slowdown
+## (car.turn_slowdown()): the speed whose needed steering lets it keep that
+## speed. This is the speed it leaves a corner at if driven well.
+func corner_speed(radius: float) -> float:
+	if not _car:
+		return _top_speed
+	var v := _top_speed
+	while v > 5.0:
+		var need: float = atan(_wheelbase / radius) / _car.steer_limit(v)
+		if need <= 1.0 and _car.turn_slowdown(need).speed >= v - 0.01:
+			return v
+		v -= 0.25
+	return v
 
 
 ## The knots for one element `part`, following on from a knot at `y`. Each is
 ## {y, cone: "single" (a standing cone on the inside of the line) or "pair"
 ## (a gate centred on the line), gap: spacing factor}.
-func _part_knots(part: Dictionary, y: float) -> Array[Dictionary]:
+func _part_knots(part: Dictionary, y: float, x0: float, v0: float, before: Array[Dictionary]) -> Array[Dictionary]:
 	var side: float = -signf(y) if y != 0.0 else part.get("side", 1.0)
 	var out: Array[Dictionary] = []
 	var gap: float = part.get("gap", 1.0)
 	match part.type:
 		"slalom":
+			# Cones in a line down the middle of the leg; the driving line is
+			# a sine wave peaking slalom_swing beside each one. Each cone is
+			# spaced for the speed the car will have there, so at
+			# slalom_steer of full lock each swing takes the same time: an
+			# even rhythm. After a slow corner the car speeds up through
+			# the slalom, so the cones spread out toward the end.
+			var carrying: bool = not before.is_empty() and before[before.size() - 1].cone == "slalom" and y != 0.0
+			var x := x0
+			var prev := y
 			for i in part.count:
-				out.append({"y": side * slalom_line_offset, "cone": "single", "gap": gap})
+				var k := {"y": side * slalom_swing, "cone": "slalom", "first": i == 0 and not carrying, "gap": 1.0}
+				if i == 0 and not carrying:
+					k.d = _knot_gap(prev, k.y) * gap  # swinging in from elsewhere
+				else:
+					var v := _speed_after(v0, x)
+					k.d = maxf(PI * sqrt(slalom_swing * _radius_at(v, slalom_steer)), min_knot_gap)
+				x += k.d
+				prev = k.y
+				out.append(k)
 				side = -side
 		"offset_slalom":
 			# Cones staggered `offset` either side of the centre line.
@@ -565,6 +620,11 @@ func _part_knots(part: Dictionary, y: float) -> Array[Dictionary]:
 				out.append({"y": side * part.shift, "cone": "pair", "gap": 1.0 if i == 0 else 1.5})
 		"pinch":
 			out.append({"y": side * part.shift, "cone": "pair", "gap": 1.0, "width": pinch_width})
+	var prev_y := y
+	for k in out:
+		if not k.has("d"):
+			k.d = _knot_gap(prev_y, k.y) * k.gap
+		prev_y = k.y
 	return out
 
 
@@ -574,6 +634,16 @@ func _knot_cones(p: Vector2, fwd: Vector2, k: Dictionary) -> void:
 	var on_line: Vector2 = p + right * k.y
 	if k.cone == "pair":
 		_add_gate(on_line, right, fwd, k.get("width", gate_width))
+	elif k.cone == "slalom":
+		# On the leg's centre line. Only the first has pointers (showing
+		# which side to enter on); going the wrong side of any is off course.
+		var open := right * signf(k.y)
+		if k.first:
+			_add_element(p, open, fwd)
+		else:
+			_add_cone(Transform3D(Basis.IDENTITY, Vector3(p.x, 0, p.y)), true)
+			gates.append({"cone": p, "open": open, "travel": fwd})
+		gates[gates.size() - 1].slalom = true
 	else:
 		var open := right * signf(k.y)
 		_add_element(on_line - open * (slalom_line_offset - slalom_cone_offset), open, fwd)

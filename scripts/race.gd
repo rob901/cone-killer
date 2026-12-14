@@ -136,8 +136,16 @@ func _physics_process(delta: float) -> void:
 	elif next_gate < course.gates.size():
 		match course.gate_result(next_gate, _prev_pos, pos):
 			1: next_gate += 1
-			-1: _end_dnf("Outside a gate" if course.gates[next_gate].get("pair", false) else "Wrong side of a cone")
+			-1: _end_dnf(_wrong_way_reason(course.gates[next_gate]))
 	_prev_pos = pos
+
+
+func _wrong_way_reason(gate: Dictionary) -> String:
+	if gate.get("pair", false):
+		return "Outside a gate"
+	if gate.get("slalom", false):
+		return "Off course"
+	return "Wrong side of a cone"
 
 
 func _car_pos() -> Vector2:
