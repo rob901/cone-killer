@@ -25,7 +25,7 @@ const SLALOM_TEST := -1
 ## Which element the test course shows: an element script (scripts/elements/).
 var test_element: Script = SlalomElement
 ## Open road before the element (to reach top speed) and after it (m).
-const TEST_RUN_IN := 160.0
+const TEST_RUN_IN := 70.0
 const TEST_RUN_OUT := 60.0
 
 ## Which random course to build; 0 = pick a random seed when the scene loads.
