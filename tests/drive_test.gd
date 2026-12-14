@@ -206,6 +206,23 @@ func _check_rules() -> void:
 		and _course.gate_result(pair, pb + p.open * outside, pa + p.open * outside) == -1 \
 		and _course.gate_result(pair, pb - p.open * outside, pa - p.open * outside) == -1
 	print("RULES: two-cone gate: between passes, outside either cone = DNF: %s (expect true)" % gate_ok)
+	# Sweeper wall: crossing it is off course; staying inside isn't.
+	if _course.walls.is_empty():
+		print("RULES: sweeper wall: course has none")
+	else:
+		var wall: PackedVector2Array = _course.walls[0]
+		var w: Vector2 = wall[wall.size() / 2]
+		var line: PackedVector2Array = _course.racing_line
+		var on_line := w
+		for i in line.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(w, line[i], line[i + 1])
+			if q.distance_to(w) < on_line.distance_to(w) or on_line == w:
+				on_line = q
+		var out := (w - on_line).normalized()
+		var crossed: bool = _course.crosses_wall(on_line, w + out * 2.0)
+		var inside: bool = _course.crosses_wall(on_line, w - out * 1.0)
+		print("RULES: sweeper wall %.1f m outside the line: crossing it=%s, staying inside=%s (expect true, false)" % [
+			on_line.distance_to(w), crossed, inside])
 	_race.next_gate = pair
 	_race._prev_pos = pb + p.open * outside
 	_race.state = _race.State.RUNNING

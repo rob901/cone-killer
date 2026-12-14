@@ -3,8 +3,8 @@ extends SceneTree
 ##   godot --headless --fixed-fps 60 --script res://tests/generator_test.gd
 ## A) Builds courses for seeds 1..LAYOUTS and checks each one (validate(),
 ##    sharpest corner, length), and that the same seed gives the same course.
-##    Gaps between cones (at top speed, outside the start straight and
-##    acceleration runs) must all be 1.3 s or less.
+##    No dead gaps on legs (longer than 1.2 s at top speed and 25% more
+##    than the swing there needs); gap stats include sweeper wall cones.
 ## B) Drives DRIVES of them with the autopilot: each should finish, 0 hits.
 
 const LAYOUTS := 300
@@ -21,7 +21,7 @@ var _t0 := 0.0
 var _t := 0.0
 var _drive_fails := 0
 var _times: Array[float] = []
-var _long_gaps := 0  # gaps between cones over 1.3 s (outside acceleration runs)
+var _long_gaps := 0  # dead gaps on legs (course.dead_gaps, summed)
 
 
 func _initialize() -> void:
@@ -72,6 +72,7 @@ func _check_layouts() -> void:
 		cones.append(_course._cones.size())
 		var g := _gate_gaps(_course)
 		runs += _course.open_runs.size()
+		_long_gaps += _course.dead_gaps
 		for x in g:
 			gaps.append(x / _car.max_speed)
 		if g.max() / _car.max_speed > worst_gap.gap:
@@ -92,9 +93,8 @@ func _check_layouts() -> void:
 	print("ELEMENTS over %d courses: %s" % [LAYOUTS, kinds])
 	gaps.sort()
 	var over := gaps.filter(func(x): return x > 1.3).size()
-	_long_gaps = over
-	print("GAPS between cones at top speed (not counting the start straight or %d acceleration runs): median %.2f s, 90%% under %.2f s, 99%% under %.2f s, longest %.2f s (course #%d); %d over 1.3 s (target 1.2 s; a slalom weave alone needs %.2f s)" % [
-		runs, gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.9)], gaps[int(gaps.size() * 0.99)], worst_gap.gap, worst_gap.seed, over, _course.min_slalom_gap / _car.max_speed])
+	print("GAPS between cones at top speed (not counting the start straight or %d acceleration runs): median %.2f s, 90%% under %.2f s, 99%% under %.2f s, longest %.2f s (course #%d); %d over 1.3 s (a slalom weave alone needs %.2f s; wider swings need more); dead gaps (longer than 1.2 s and 25%% more than the swing needs): %d (expect 0)" % [
+		runs, gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.9)], gaps[int(gaps.size() * 0.99)], worst_gap.gap, worst_gap.seed, over, _course.min_slalom_gap / _car.max_speed, _long_gaps])
 	var full_lock: float = _car.max_speed * _car.max_speed / _car.max_lateral_accel
 	print("STEERING: tightest turn on any driving line %.1f m (course #%d); design limit %.1f m; car's full lock at top speed %.1f m -> needs at most %.0f%% lock flat out (slalom gap >= %.1f m, swing-in %.1f m)" % [
 		tightest.radius, tightest.seed, _course.design_radius, full_lock, 100.0 * full_lock / tightest.radius, _course.min_slalom_gap, _course.weave_in])
@@ -145,6 +145,9 @@ func _gate_gaps(c: Node3D) -> Array[float]:
 				best = d
 				at = along[i] + line[i].distance_to(q)
 		marks.append(at)
+	for wall in c.walls:
+		for p in wall:
+			marks.append(_along(line, along, p))
 	marks.append(along[along.size() - 1] - 15.0)  # the finish line
 	marks.sort()
 	# Acceleration runs, as distances along the line.

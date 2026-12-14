@@ -38,9 +38,8 @@ var cross_chance := 0.85
 ##   {"type": "lane_change", "count": n gates, "shift": m off centre, "gap"}
 ##   {"type": "chicago_box", "gap"}
 ##   {"type": "kink", "shift": m off centre}
-##   {"type": "chicane", "shift": m the middle jogs to the side}
+##   {"type": "chicane", "shift": m it jogs to the side}
 ##   {"type": "corridor", "count": n gates, "shift": m off centre}
-##   {"type": "funnel", "shift": m off centre} (gates narrowing)
 ##   {"type": "pinch", "shift": m off centre} (one narrow gate)
 ## Each part also has "side" (+1 = starts to the driver's right), used when it
 ## starts from the centre line (otherwise it alternates from the last cone).
@@ -83,9 +82,17 @@ func generate(seed: int) -> Dictionary:
 		if i == 0 or i == route.size() - 2:
 			legs.append({})
 			continue
+		# Up to three picks, no type twice on the same leg.
 		var parts: Array[Dictionary] = []
-		for k in 3:
-			parts.append(_part(rng))
+		var types := {}
+		for k in 6:
+			var part := _part(rng)
+			if types.has(part.type):
+				continue
+			types[part.type] = true
+			parts.append(part)
+			if parts.size() == 3:
+				break
 		legs.append({"parts": parts})
 	var corners: Array[Dictionary] = []
 	for i in route.size():
@@ -102,7 +109,7 @@ var launch_chance := 0.4
 ## Relative chance of each element type on a leg.
 var part_weights := {"slalom": 3.0, "offset_slalom": 2.0, "lane_change": 2.0,
 	"chicago_box": 1.5, "kink": 1.5, "chicane": 1.5, "corridor": 1.0,
-	"funnel": 1.0, "pinch": 1.0}
+	"pinch": 1.0}
 ## Relative chance of each corner type.
 var corner_weights := {"turn": 4.0, "sweeper": 3.5, "decreasing": 2.0,
 	"increasing": 2.0}
@@ -125,18 +132,18 @@ func _part(rng: RandomNumberGenerator) -> Dictionary:
 	var part := {"type": type, "side": 1.0 if rng.randf() < 0.5 else -1.0}
 	match type:
 		"slalom":
-			part.count = rng.randi_range(3, 6)
-			part.gap = rng.randf_range(1.0, 1.25)
+			part.count = rng.randi_range(3, 5)
+			part.gap = rng.randf_range(1.0, 1.08)
 		"offset_slalom":
 			part.count = rng.randi_range(3, 5)
 			part.offset = rng.randf_range(2.5, 4.4)
-			part.gap = rng.randf_range(1.0, 1.2)
+			part.gap = rng.randf_range(1.0, 1.08)
 		"lane_change":
 			part.count = rng.randi_range(2, 4)
 			part.shift = rng.randf_range(2.5, 4.4)
-			part.gap = rng.randf_range(1.0, 1.2)
+			part.gap = rng.randf_range(1.0, 1.08)
 		"chicago_box":
-			part.gap = rng.randf_range(1.0, 1.1)
+			part.gap = rng.randf_range(1.0, 1.05)
 		"kink":
 			part.shift = rng.randf_range(2.5, 5.0)
 		"chicane":
@@ -144,8 +151,6 @@ func _part(rng: RandomNumberGenerator) -> Dictionary:
 		"corridor":
 			part.count = rng.randi_range(3, 5)
 			part.shift = rng.randf_range(0.0, 3.1)
-		"funnel":
-			part.shift = rng.randf_range(0.0, 2.5)
 		"pinch":
 			part.shift = rng.randf_range(0.0, 1.9)
 	return part

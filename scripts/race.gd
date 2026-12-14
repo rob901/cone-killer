@@ -1,7 +1,8 @@
 extends Node
 ## Run state for one timed course attempt:
 ## READY -> (Go) COUNTDOWN -> RUNNING -> (finish line) FINISHED -> (Restart) READY.
-## RUNNING -> DNF if the car leaves the paved lot, passes a standing cone on
+## RUNNING -> DNF if the car leaves the paved lot or crosses a sweeper's
+## outside wall, passes a standing cone on
 ## the wrong side, goes outside a two-cone gate, or reaches the finish having
 ## skipped one; the run stops.
 ## Standing cones (gates) must be passed in order.
@@ -130,7 +131,7 @@ func _physics_process(delta: float) -> void:
 		return
 	elapsed += delta
 	var pos := _car_pos()
-	if course.is_off_course(pos):
+	if course.is_off_course(pos) or course.crosses_wall(_prev_pos, pos):
 		_end_dnf("Off course")
 	elif next_gate < course.gates.size():
 		match course.gate_result(next_gate, _prev_pos, pos):
