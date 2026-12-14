@@ -19,15 +19,14 @@ extends Node3D
 
 signal finish_crossed(body: Node3D)
 
-## Seed for the slalom test course: a straight with nothing but slaloms,
-## all built the same way as on a random course, for working out by feel
-## how a slalom should be set up.
+## Seed for the element test course: a blank lot with a single element
+## (test_element) and nothing else, for working out one element by feel.
 const SLALOM_TEST := -1
-## Slalom test: how many slaloms, cones in each, and the open run before
-## each one (m).
-const SLALOM_TEST_COUNT := 3
-const SLALOM_TEST_CONES := 5
-const SLALOM_TEST_RUN := 160.0
+## Which element the test course shows: an element script (scripts/elements/).
+var test_element: Script = SlalomElement
+## Open road before the element (to reach top speed) and after it (m).
+const TEST_RUN_IN := 160.0
+const TEST_RUN_OUT := 60.0
 
 ## Which random course to build; 0 = pick a random seed when the scene loads.
 @export var course_seed := 0
@@ -345,15 +344,13 @@ func _build_layout() -> void:
 	_finish(last, rad_to_deg(atan2(last.x - leg_start.x, last.y - leg_start.y)))
 
 
-## The slalom test course: one long straight with SLALOM_TEST_COUNT
-## slaloms of SLALOM_TEST_CONES cones, each built exactly as a random
-## course's slalom is (slalom_spacing(), slalom_swing), with an open run
-## before each so it's entered at top speed.
+## The element test course: a blank lot, a straight run-up, the one
+## element built by its own script, a short run-out and the finish.
 func _build_slalom_test() -> void:
-	var g := slalom_spacing()
-	var r := g * g / (PI * PI * slalom_swing)
-	var length := _knot_gap(0.0, slalom_swing, r) * 2.0 + g * (SLALOM_TEST_CONES - 1) + 0.5
-	var finish := (SLALOM_TEST_RUN + length) * SLALOM_TEST_COUNT + 60.0
+	var element: CourseElement = test_element.new()
+	var start := Vector2(0, TEST_RUN_IN)
+	var end := start + Vector2(0, element.length())
+	var finish := end.y + TEST_RUN_OUT
 	route = [Vector2.ZERO, Vector2(0, finish)]
 	legs = [{}]
 	corners = [{}, {}]
@@ -361,17 +358,41 @@ func _build_slalom_test() -> void:
 	_add_ground_and_lot()
 	_add_line(Vector2(0, 1.5), 0, Color(0.68, 0.68, 0.66))
 	_line_point(Vector2.ZERO)
-	_leg_speed = 0.0
-	var at := Vector2.ZERO
-	for i in SLALOM_TEST_COUNT:
-		var start := at + Vector2(0, SLALOM_TEST_RUN)
-		_leg(at, start, {})
-		var end := start + Vector2(0, length)
-		_leg(start, end, {"parts": [{"type": "slalom", "count": SLALOM_TEST_CONES, "side": 1.0 if i % 2 == 0 else -1.0}]})
-		_count("slalom")
-		at = end
-	_leg(at, Vector2(0, finish), {})
+	element.build(self, start, Vector2(0, 1))
+	_count("element test")
+	_line_point(Vector2(0, finish))
 	_finish(Vector2(0, finish), 0.0)
+
+
+## Marker functions for element scripts (see course_element.gd).
+
+## A standing cone with a row of pointers, passed on the `open` side.
+func add_laydown_wall(at: Vector2, open: Vector2, travel: Vector2) -> void:
+	_add_element(at, open, travel)
+
+
+## A standing cone with no pointers, passed on the `open` side; the wrong
+## side is off course.
+func add_bare_cone(at: Vector2, open: Vector2, travel: Vector2) -> void:
+	_add_cone(Transform3D(Basis.IDENTITY, Vector3(at.x, 0, at.y)), true)
+	gates.append({"cone": at, "open": open.normalized(), "travel": travel.normalized(), "slalom": true})
+
+
+## Two standing cones `width` apart across `across`, to pass between.
+func add_gate(at: Vector2, across: Vector2, travel: Vector2, width := gate_width) -> void:
+	_add_gate(at, across, travel, width)
+
+
+## Standing cones at `points`, in order; crossing between them is off course.
+func add_wall(points: PackedVector2Array) -> void:
+	for p in points:
+		_add_cone(Transform3D(Basis.IDENTITY, Vector3(p.x, 0, p.y)), true)
+	walls.append(points)
+
+
+## The next point of the driving line.
+func add_line_point(p: Vector2) -> void:
+	_line_point(p)
 
 
 ## Lays out the leg up to corner i and the corner itself (the type
