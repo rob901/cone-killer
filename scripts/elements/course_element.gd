@@ -19,6 +19,9 @@ extends RefCounted
 
 ## Settings for this element (see each element's defaults()).
 var params := {}
+## The course it's being built for (set by plan()); elements ask it about the
+## car (course.radius_at(speed, steering), course.top_speed()).
+var course: Node
 
 
 func _init(p := {}) -> void:
@@ -29,6 +32,18 @@ func _init(p := {}) -> void:
 ## Default settings; each element overrides this.
 func defaults() -> Dictionary:
 	return {}
+
+
+## Called by the course before length() or build(): lets the element work
+## out its layout (cone spacing and so on) from the car's turning ability.
+func plan(on: Node) -> void:
+	course = on
+	_plan()
+
+
+## Each element works out its layout here (after `course` is set).
+func _plan() -> void:
+	pass
 
 
 ## Length of road the element takes, start to end (m).

@@ -348,6 +348,7 @@ func _build_layout() -> void:
 ## element built by its own script, a short run-out and the finish.
 func _build_slalom_test() -> void:
 	var element: CourseElement = test_element.new()
+	element.plan(self)
 	var start := Vector2(0, TEST_RUN_IN)
 	var end := start + Vector2(0, element.length())
 	var finish := end.y + TEST_RUN_OUT
@@ -362,6 +363,18 @@ func _build_slalom_test() -> void:
 	_count("element test")
 	_line_point(Vector2(0, finish))
 	_finish(Vector2(0, finish), 0.0)
+
+
+## Car facts for element scripts.
+
+## The car's top speed (m/s).
+func top_speed() -> float:
+	return _top_speed
+
+
+## The car's turning radius (m) steering `amount` of full lock at `speed`.
+func radius_at(speed: float, amount: float) -> float:
+	return _radius_at(speed, amount)
 
 
 ## Marker functions for element scripts (see course_element.gd).
