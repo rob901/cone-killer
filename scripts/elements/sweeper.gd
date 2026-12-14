@@ -9,7 +9,7 @@ extends CourseElement
 ## outside the driving line. The wall starts `wall_from` of the way into the
 ## corner (just before the apex) and runs to the exit, where a car running
 ## wide would go; 3 to 6 cones, more for a longer corner. Crossing it is off
-## course. The space between apex and wall is wide (about 25 m) so the
+## course. The space between apex and wall is wide (about 19 m) so the
 ## driver picks their own line through it.
 
 ## Worked out in _plan() (m).
@@ -21,11 +21,11 @@ func defaults() -> Dictionary:
 		"angle": 90.0,      # degrees the corner turns through
 		"side": 1.0,        # +1 = turns right, -1 = turns left
 		"speed": 0.0,       # design speed, m/s (0 = the car's top speed)
-		"steer": 0.6,       # share of full lock held through the corner
-		"wall_offset": 19.0,   # metres from the driving line out to the wall
+		"steer": 0.8,       # share of full lock held through the corner
+		"wall_offset": 14.25,   # metres from the driving line out to the wall
 		"wall_from": 0.35,     # share of the corner before the wall starts
-		"wall_spacing": 20.0,  # about one wall cone per this many metres
-		"apex_inset": 6.0,     # metres from the driving line in to the apex cone
+		"wall_spacing": 15.0,  # about one wall cone per this many metres
+		"apex_inset": 4.5,     # metres from the driving line in to the apex cone
 	}
 
 
