@@ -6,8 +6,11 @@ extends CourseElement
 ##
 ## Markers: one laydown-wall cone on the inside at the apex (the middle of
 ## the corner; pass outside it) and a wall of standing cones `wall_offset`
-## outside the driving line, 3 to 9 of them, more for a longer corner, so
-## the wall shows how long the corner is. Crossing the wall is off course.
+## outside the driving line. The wall starts `wall_from` of the way into the
+## corner (just before the apex) and runs to the exit, where a car running
+## wide would go; 3 to 6 cones, more for a longer corner. Crossing it is off
+## course. The space between apex and wall is wide (about 25 m) so the
+## driver picks their own line through it.
 
 ## Worked out in _plan() (m).
 var radius := 100.0
@@ -19,9 +22,10 @@ func defaults() -> Dictionary:
 		"side": 1.0,        # +1 = turns right, -1 = turns left
 		"speed": 0.0,       # design speed, m/s (0 = the car's top speed)
 		"steer": 0.6,       # share of full lock held through the corner
-		"wall_offset": 3.5, # metres from the driving line out to the wall
-		"wall_spacing": 14.0,  # about one wall cone per this many metres
-		"apex_inset": 3.75, # metres from the driving line in to the apex cone
+		"wall_offset": 19.0,   # metres from the driving line out to the wall
+		"wall_from": 0.35,     # share of the corner before the wall starts
+		"wall_spacing": 20.0,  # about one wall cone per this many metres
+		"apex_inset": 6.0,     # metres from the driving line in to the apex cone
 	}
 
 
@@ -63,10 +67,12 @@ func build(on: Node, start: Vector2, dir: Vector2) -> void:
 	var outward := _turned(dir, mid).rotated(-PI / 2.0 * params.side)
 	on.add_laydown_wall(to_world(start, dir, apex.x, apex.y), outward, _turned(dir, mid))
 	# Outside wall.
-	var n := clampi(roundi(length() / params.wall_spacing) + 1, 3, 9)
+	var from: float = total * params.wall_from
+	var wall_len: float = (total - from) * (radius + params.wall_offset)
+	var n := clampi(roundi(wall_len / params.wall_spacing) + 1, 3, 6)
 	var wall := PackedVector2Array()
 	for k in n:
-		var w := _local(total * k / (n - 1), params.wall_offset)
+		var w := _local(lerpf(from, total, float(k) / (n - 1)), params.wall_offset)
 		wall.append(to_world(start, dir, w.x, w.y))
 	on.add_wall(wall)
 	# Driving line.
