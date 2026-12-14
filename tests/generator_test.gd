@@ -3,6 +3,8 @@ extends SceneTree
 ##   godot --headless --fixed-fps 60 --script res://tests/generator_test.gd
 ## A) Builds courses for seeds 1..LAYOUTS and checks each one (validate(),
 ##    sharpest corner, length), and that the same seed gives the same course.
+##    Gaps between cones (at top speed, outside the start straight and
+##    acceleration runs) must all be 1.3 s or less.
 ## B) Drives DRIVES of them with the autopilot: each should finish, 0 hits.
 
 const LAYOUTS := 300
@@ -19,6 +21,7 @@ var _t0 := 0.0
 var _t := 0.0
 var _drive_fails := 0
 var _times: Array[float] = []
+var _long_gaps := 0  # gaps between cones over 1.3 s (outside acceleration runs)
 
 
 func _initialize() -> void:
@@ -46,8 +49,9 @@ func _check_layouts() -> void:
 	var lengths: Array[float] = []
 	var cones: Array[int] = []
 	var sharpest := 0.0
-	var gaps: Array[float] = []  # driving distance between consecutive standing cones
+	var gaps: Array[float] = []  # seconds at top speed between consecutive markers
 	var worst_gap := {"gap": 0.0, "seed": 0}
+	var runs := 0
 	var tightest := {"radius": INF, "seed": 0}
 	var kinds := {}
 	for seed in range(1, LAYOUTS + 1):
@@ -67,9 +71,11 @@ func _check_layouts() -> void:
 			kinds[k] = kinds.get(k, 0) + _course.element_counts[k]
 		cones.append(_course._cones.size())
 		var g := _gate_gaps(_course)
-		gaps.append_array(g)
-		if g.max() > worst_gap.gap:
-			worst_gap = {"gap": g.max(), "seed": _course.course_seed}
+		runs += _course.open_runs.size()
+		for x in g:
+			gaps.append(x / _car.max_speed)
+		if g.max() / _car.max_speed > worst_gap.gap:
+			worst_gap = {"gap": g.max() / _car.max_speed, "seed": _course.course_seed}
 		var tt: Dictionary = _course.tightest_turn()
 		if tt.radius < tightest.radius:
 			tightest = {"radius": tt.radius, "seed": _course.course_seed}
@@ -85,8 +91,10 @@ func _check_layouts() -> void:
 	var same: bool = a == _course.racing_line
 	print("ELEMENTS over %d courses: %s" % [LAYOUTS, kinds])
 	gaps.sort()
-	print("GAPS between standing cones (driving distance): median %.0f m, 90%% under %.0f m, 99%% under %.0f m, longest %.0f m (course #%d)" % [
-		gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.9)], gaps[int(gaps.size() * 0.99)], worst_gap.gap, worst_gap.seed])
+	var over := gaps.filter(func(x): return x > 1.3).size()
+	_long_gaps = over
+	print("GAPS between cones at top speed (not counting the start straight or %d acceleration runs): median %.2f s, 90%% under %.2f s, 99%% under %.2f s, longest %.2f s (course #%d); %d over 1.3 s (target 1.2 s; a slalom weave alone needs %.2f s)" % [
+		runs, gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.9)], gaps[int(gaps.size() * 0.99)], worst_gap.gap, worst_gap.seed, over, _course.min_slalom_gap / _car.max_speed])
 	var full_lock: float = _car.max_speed * _car.max_speed / _car.max_lateral_accel
 	print("STEERING: tightest turn on any driving line %.1f m (course #%d); design limit %.1f m; car's full lock at top speed %.1f m -> needs at most %.0f%% lock flat out (slalom gap >= %.1f m, swing-in %.1f m)" % [
 		tightest.radius, tightest.seed, _course.design_radius, full_lock, 100.0 * full_lock / tightest.radius, _course.min_slalom_gap, _course.weave_in])
@@ -103,7 +111,7 @@ func _physics_process(delta: float) -> bool:
 		if _drive_i >= _drive_seeds.size():
 			print("DRIVES: %d courses, %d failed (DNF or hits); times %.1f-%.1f s" % [
 				_drive_seeds.size(), _drive_fails, _times.min() if _times else 0.0, _times.max() if _times else 0.0])
-			print("GENERATOR TEST: %s" % ("PASS" if _drive_fails == 0 and _times.size() == DRIVES else "FAIL"))
+			print("GENERATOR TEST: %s" % ("PASS" if _drive_fails == 0 and _times.size() == DRIVES and _long_gaps == 0 else "FAIL"))
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_save.cfg"))
 			return true
 		_race.new_course(_drive_seeds[_drive_i])
@@ -139,7 +147,28 @@ func _gate_gaps(c: Node3D) -> Array[float]:
 		marks.append(at)
 	marks.append(along[along.size() - 1] - 15.0)  # the finish line
 	marks.sort()
+	# Acceleration runs, as distances along the line.
+	var zones := []
+	for r in c.open_runs:
+		zones.append([_along(line, along, r[0]), _along(line, along, r[1])])
 	var out: Array[float] = []
-	for i in marks.size() - 1:
-		out.append(marks[i + 1] - marks[i])
+	for i in range(1, marks.size() - 1):  # skip the start straight
+		var mid: float = (marks[i] + marks[i + 1]) / 2.0
+		var in_run := false
+		for z in zones:
+			if mid > z[0] - 1.0 and mid < z[1] + 1.0:
+				in_run = true
+		if not in_run:
+			out.append(marks[i + 1] - marks[i])
 	return out
+
+
+func _along(line: PackedVector2Array, along: Array, p: Vector2) -> float:
+	var best := INF
+	var at := 0.0
+	for i in line.size() - 1:
+		var q := Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])
+		if p.distance_to(q) < best:
+			best = p.distance_to(q)
+			at = along[i] + line[i].distance_to(q)
+	return at

@@ -62,6 +62,12 @@ signal finish_crossed(body: Node3D)
 @export var pinch_width := 5.0
 ## Closest two consecutive cones on a leg may be, even with no swing between.
 @export var min_knot_gap := 8.0
+## Longest open stretch between cones, in seconds at top speed; longer gaps
+## get gates added.
+@export var max_gap_time := 1.2
+## A leg flagged "launch" (after a tight turn) opens with a run of up to this
+## many seconds at top speed with nothing in it, to accelerate.
+@export var launch_run_time := 2.0
 ## How far inside the driving line a turn's cones sit.
 @export var turn_cone_inset := 3.75
 
@@ -74,6 +80,11 @@ var min_slalom_gap := 20.0
 ## slalom cone (and back in after the last).
 var weave_in := 14.0
 var _top_speed := 38.0
+## Longest open stretch between cones (m): max_gap_time at top speed.
+var max_gap := 45.0
+## Open runs at the start of legs (pairs of Vector2: from, to), where a long
+## gap is on purpose.
+var open_runs: Array = []
 
 ## Key for this course's saved best time (one per seed).
 var course_id := ""
@@ -154,6 +165,7 @@ func _steering_limits() -> void:
 		grip = car.max_lateral_accel
 		slowest_radius = car.min_turn_radius
 	_top_speed = speed
+	max_gap = max_gap_time * speed
 	var v := speed * design_speed_fraction
 	design_radius = maxf(v * v / (grip * steer_margin), slowest_radius / steer_margin)
 	min_slalom_gap = PI * sqrt(slalom_line_offset * design_radius)
@@ -221,6 +233,7 @@ func _clear() -> void:
 		remove_child(child)
 		child.queue_free()
 	racing_line.clear()
+	open_runs.clear()
 	gates.clear()
 	element_counts.clear()
 	_cones.clear()
@@ -263,8 +276,11 @@ func _build_layout() -> void:
 		var d1 := (route[i] - route[i - 1]).normalized()
 		var d2 := (route[i + 1] - route[i]).normalized()
 		if absf(rad_to_deg(d1.angle_to(d2))) < 3.0:
-			# Practically straight on: no turn to mark.
+			# Practically straight on: no turn, just a gate where the legs
+			# meet so the run-out of one and run-in of the next aren't one
+			# long empty stretch.
 			_leg(leg_start, route[i], legs[i - 1])
+			_add_gate(route[i], Vector2(-d1.y, d1.x), d1)
 			leg_start = route[i]
 			continue
 		leg_start = _corner(i, leg_start)
@@ -405,25 +421,46 @@ func _leg(a: Vector2, b: Vector2, spec: Dictionary) -> void:
 				filled = true
 			used += cost
 			y = k.y
-	if knots.is_empty():
-		_line_point(b)
+	if knots.is_empty() and not spec.has("parts"):
+		_line_point(b)  # start and finish straights stay open
 		return
 	used += _knot_gap(y, 0.0)
-	var stretch := length / used
-	# Place the knots and their cones, then sample the line between them.
+	# Room left over is spread over every gap, except on a leg that opens
+	# with a run to accelerate in: there it goes into that run first.
+	var spare := length - used
+	var run := minf(spare, launch_run_time * _top_speed) if spec.get("launch", false) else 0.0
+	var stretch := (length - run) / used
 	var xs: Array[float] = [0.0]
 	var ys: Array[float] = [0.0]
-	var x := 0.0
+	var x := run
 	var prev_y := 0.0
 	for k in knots:
 		x += _knot_gap(prev_y, k.y) * k.gap * stretch
 		prev_y = k.y
 		xs.append(x)
 		ys.append(k.y)
-		_knot_cones(a + fwd * x, fwd, k)
 	xs.append(length)
 	ys.append(0.0)
 	var right := Vector2(-fwd.y, fwd.x)  # driver's right (screen right)
+	if run > 0.0:
+		open_runs.append([a, a + fwd * xs[1]])
+		_count("open run")
+	# Cones, in driving order: each gap longer than max_gap gets evenly
+	# spaced gates centred on the line (threaded mid-swing on a wide weave),
+	# so there is no dead space; then the knot's own cones. A plain slalom
+	# weave at its tightest spacing is let through even if a touch longer.
+	var limit := maxf(max_gap, min_slalom_gap * 1.02)
+	for i in xs.size() - 1:
+		var d := xs[i + 1] - xs[i]
+		if not (i == 0 and run > 0.0) and d > limit:
+			var n := ceili(d / max_gap) - 1
+			for j in range(1, n + 1):
+				var t := float(j) / (n + 1)
+				var yy := lerpf(ys[i], ys[i + 1], (1.0 - cos(PI * t)) / 2.0)
+				_add_gate(a + fwd * (xs[i] + d * t) + right * yy, right, fwd)
+				_count("filler gate")
+		if i < knots.size():
+			_knot_cones(a + fwd * xs[i + 1], fwd, knots[i])
 	for i in xs.size() - 1:
 		var d := xs[i + 1] - xs[i]
 		var n := maxi(1, ceili(d / 2.0))
@@ -518,14 +555,15 @@ func _line_point(p: Vector2) -> void:
 
 
 ## A constant-radius turn of the driving line around `center`, from angle
-## `from_deg` to `to_deg` (0 = +X, 90 = +Z). Elements sit 3 m inside the
-## line, about every 20° (at least three per turn; none for turns under 15°),
-## opening outward.
+## `from_deg` to `to_deg` (0 = +X, 90 = +Z). Elements sit turn_cone_inset
+## inside the line, about every 20° (at least three per turn), opening
+## outward. A bend under 15° is too gentle for that and gets gates instead.
 func _turn(center: Vector2, radius: float, from_deg: float, to_deg: float) -> void:
+	if absf(to_deg - from_deg) < 15.0:
+		_arc_gates(center, radius, from_deg, to_deg)
+		return
 	var sweep := 1.0 if to_deg > from_deg else -1.0
 	var steps := maxi(2, roundi(absf(to_deg - from_deg) / 20.0))
-	if absf(to_deg - from_deg) < 15.0:
-		steps = -1  # too gentle to need cones
 	for i in steps + 1:
 		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / steps))
 		var radial := Vector2(cos(a), sin(a))
@@ -542,7 +580,8 @@ func _turn(center: Vector2, radius: float, from_deg: float, to_deg: float) -> vo
 ## the start, for an arc that carries on from another.
 func _arc_gates(center: Vector2, radius: float, from_deg: float, to_deg: float, skip_first := false) -> void:
 	var sweep := 1.0 if to_deg > from_deg else -1.0
-	var steps := maxi(1, roundi(absf(to_deg - from_deg) / 20.0))
+	var arc := deg_to_rad(absf(to_deg - from_deg)) * radius
+	var steps := maxi(maxi(1, roundi(absf(to_deg - from_deg) / 20.0)), ceili(arc / max_gap))
 	for i in range(1 if skip_first else 0, steps + 1):
 		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / steps))
 		var radial := Vector2(cos(a), sin(a))

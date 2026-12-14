@@ -30,7 +30,8 @@ var cross_chance := 0.85
 ## Returns {"route": Array[Vector2], "legs": Array[Dictionary],
 ## "corners": Array[Dictionary]}.
 ## legs[i] is what fills the leg route[i] -> route[i + 1]: {} for nothing, or
-## {"parts": [part, ...]}, element picks in driving order. course.gd lays out
+## {"parts": [part, ...], "launch": true if it opens with a run to
+## accelerate (only after a "turn")}, element picks in driving order. course.gd lays out
 ## as many as fit and fills any room left with slalom cones. Parts:
 ##   {"type": "slalom", "count": n, "gap": spacing factor (1 = tightest)}
 ##   {"type": "offset_slalom", "count": n, "offset": cone stagger (m), "gap"}
@@ -89,9 +90,15 @@ func generate(seed: int) -> Dictionary:
 	var corners: Array[Dictionary] = []
 	for i in route.size():
 		corners.append(_corner(rng) if i > 0 and i < route.size() - 1 else {})
+	# Sometimes the leg after a tight turn opens with a run to accelerate.
+	for i in range(1, route.size() - 1):
+		if corners[i].type == "turn" and legs[i].has("parts") and rng.randf() < launch_chance:
+			legs[i].launch = true
 	return {"route": route, "legs": legs, "corners": corners}
 
 
+## Chance the leg after a tight turn opens with an acceleration run.
+var launch_chance := 0.4
 ## Relative chance of each element type on a leg.
 var part_weights := {"slalom": 3.0, "offset_slalom": 2.0, "lane_change": 2.0,
 	"chicago_box": 1.5, "kink": 1.5, "chicane": 1.5, "corridor": 1.0,
