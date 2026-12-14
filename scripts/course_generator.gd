@@ -61,7 +61,8 @@ func generate(seed: int) -> Dictionary:
 
 	# Zigzag corners until there's just room left for the run home. Some
 	# legs are slalom straights instead: nearly straight ahead and long
-	# enough for a 3-5 cone slalom (about 42 m per cone at 22 m/s, scaled).
+	# enough for a 3-5 cone slalom (about 63 m per cone plus ~45 m to swing
+	# in and out at each end, at 22 m/s, scaled).
 	var slalom_at := {}  # leg index -> cone count
 	while length < target - 100.0 * length_scale:
 		var prev: Vector2 = route[route.size() - 1]
@@ -71,7 +72,7 @@ func generate(seed: int) -> Dictionary:
 		if leg > 0 and not slalom_at.has(leg - 1) and rng.randf() < slalom_leg_chance:
 			var n := rng.randi_range(3, 5)
 			x = clampf(prev.x + rng.randf_range(-8.0, 8.0), -max_x, max_x)
-			dz = ((n - 1) * 42.0 + 65.0) * length_scale * rng.randf_range(1.0, 1.1)
+			dz = ((n - 1) * 63.0 + 100.0) * length_scale * rng.randf_range(1.0, 1.1)
 			slalom_at[leg] = n
 		var p := Vector2(x, prev.y + dz)
 		length += prev.distance_to(p)
