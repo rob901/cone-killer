@@ -19,11 +19,15 @@ extends Node3D
 
 signal finish_crossed(body: Node3D)
 
-## Seed for the slalom test course (a straight with slalom sections at
-## different spacings, to compare by feel).
+## Seed for the slalom test course: a straight with nothing but slaloms,
+## all built the same way as on a random course, for working out by feel
+## how a slalom should be set up.
 const SLALOM_TEST := -1
-## Seconds per cone at top speed for each section of the slalom test.
-const SLALOM_TEST_TIMES := [1.6, 2.0, 2.4, 2.8, 3.2]
+## Slalom test: how many slaloms, cones in each, and the open run before
+## each one (m).
+const SLALOM_TEST_COUNT := 3
+const SLALOM_TEST_CONES := 5
+const SLALOM_TEST_RUN := 160.0
 
 ## Which random course to build; 0 = pick a random seed when the scene loads.
 @export var course_seed := 0
@@ -341,23 +345,15 @@ func _build_layout() -> void:
 	_finish(last, rad_to_deg(atan2(last.x - leg_start.x, last.y - leg_start.y)))
 
 
-## The slalom test course: one long straight with a section per entry in
-## SLALOM_TEST_TIMES (5 cones each, spaced that many seconds apart at top
-## speed), a letter floating at the start of each, and a long run between
-## them so each is entered at top speed.
+## The slalom test course: one long straight with SLALOM_TEST_COUNT
+## slaloms of SLALOM_TEST_CONES cones, each built exactly as a random
+## course's slalom is (slalom_spacing(), slalom_swing), with an open run
+## before each so it's entered at top speed.
 func _build_slalom_test() -> void:
-	var run_up := 160.0
-	var between := 140.0
-	var plans := []
-	var z := run_up
-	for t in SLALOM_TEST_TIMES:
-		var g: float = t * _top_speed
-		var r := g * g / (PI * PI * slalom_swing)
-		var swing := _knot_gap(0.0, slalom_swing, r)
-		var length := swing * 2.0 + g * 4.0 + 0.5
-		plans.append({"t": t, "g": g, "z": z, "length": length})
-		z += length + between
-	var finish := z - between + 60.0
+	var g := slalom_spacing()
+	var r := g * g / (PI * PI * slalom_swing)
+	var length := _knot_gap(0.0, slalom_swing, r) * 2.0 + g * (SLALOM_TEST_CONES - 1) + 0.5
+	var finish := (SLALOM_TEST_RUN + length) * SLALOM_TEST_COUNT + 60.0
 	route = [Vector2.ZERO, Vector2(0, finish)]
 	legs = [{}]
 	corners = [{}, {}]
@@ -367,21 +363,12 @@ func _build_slalom_test() -> void:
 	_line_point(Vector2.ZERO)
 	_leg_speed = 0.0
 	var at := Vector2.ZERO
-	for i in plans.size():
-		var p: Dictionary = plans[i]
-		var start := Vector2(0, p.z)
+	for i in SLALOM_TEST_COUNT:
+		var start := at + Vector2(0, SLALOM_TEST_RUN)
 		_leg(at, start, {})
-		var end := start + Vector2(0, p.length)
-		_leg(start, end, {"parts": [{"type": "slalom", "count": 5, "side": 1.0 if i % 2 == 0 else -1.0, "spacing": p.g}]})
+		var end := start + Vector2(0, length)
+		_leg(start, end, {"parts": [{"type": "slalom", "count": SLALOM_TEST_CONES, "side": 1.0 if i % 2 == 0 else -1.0}]})
 		_count("slalom")
-		var label := Label3D.new()
-		label.text = "%s  %.1f s" % [char(65 + i), p.t]
-		label.font_size = 256
-		label.pixel_size = 0.02
-		label.modulate = Color(1, 1, 1, 0.9)
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.position = Vector3(-9.0, 4.0, p.z)
-		add_child(label)
 		at = end
 	_leg(at, Vector2(0, finish), {})
 	_finish(Vector2(0, finish), 0.0)
