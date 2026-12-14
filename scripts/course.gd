@@ -21,12 +21,12 @@ signal finish_crossed(body: Node3D)
 ## Which random course to build; 0 = pick a random seed when the scene loads.
 @export var course_seed := 0
 @export var pointers_per_element := 4
-@export var pointer_spacing := 1.9
+@export var pointer_spacing := 2.3
 ## Pointer cones count as hits too (autocross rule: any cone hit costs time).
 @export var penalize_pointers := true
 @export var cone_mass := 1.5
 ## 1.0 = half real-cone size, matching the half-scale car.
-@export var cone_scale := 1.8
+@export var cone_scale := 2.2
 ## Width of the paved lot; its length is sized to each course.
 @export var lot_width := 130.0
 ## Radius of the driving line through each corner of the zigzag.
@@ -51,7 +51,7 @@ signal finish_crossed(body: Node3D)
 ## Slalom cones sit this far to the open side of the leg's centre line...
 @export var slalom_cone_offset := 0.5
 ## ...and the driving line swings this far out on that side to pass them.
-@export var slalom_line_offset := 2.25
+@export var slalom_line_offset := 2.6
 ## Gates (lane change, kink, Chicago box, sweepers) are two standing cones
 ## this far apart (centre to centre); the car must pass between them.
 @export var gate_width := 4.5
@@ -59,7 +59,7 @@ signal finish_crossed(body: Node3D)
 @export var gate_pointers := 1
 ## Narrowest gate (pinch gate, end of a funnel), centre to centre. The car is
 ## about 1.3 m wide.
-@export var pinch_width := 3.2
+@export var pinch_width := 3.6
 ## Closest two consecutive cones on a leg may be, even with no swing between.
 @export var min_knot_gap := 8.0
 
@@ -71,6 +71,7 @@ var min_slalom_gap := 20.0
 ## and the straight needed to swing out from the centre line to the first
 ## slalom cone (and back in after the last).
 var weave_in := 14.0
+var _top_speed := 31.3
 
 ## Key for this course's saved best time (one per seed).
 var course_id := ""
@@ -116,6 +117,7 @@ func build(seed: int) -> void:
 		var s := seed + attempt
 		_clear()
 		var gen := CourseGenerator.new()
+		gen.length_scale = _top_speed / 22.0
 		var layout := gen.generate(s)
 		route = layout.route
 		legs = layout.legs
@@ -141,7 +143,7 @@ func build(seed: int) -> void:
 ## over a distance d (half a cosine, height A) has tightest radius
 ## 2 d^2 / (pi^2 A). Setting those equal to design_radius gives the minimums.
 func _steering_limits() -> void:
-	var speed := 27.5
+	var speed := 31.3
 	var grip := 25.0
 	var slowest_radius := 4.0
 	var car := get_node_or_null(car_path)
@@ -149,6 +151,7 @@ func _steering_limits() -> void:
 		speed = car.max_speed
 		grip = car.max_lateral_accel
 		slowest_radius = car.min_turn_radius
+	_top_speed = speed
 	var v := speed * design_speed_fraction
 	design_radius = maxf(v * v / (grip * steer_margin), slowest_radius / steer_margin)
 	min_slalom_gap = PI * sqrt(slalom_line_offset * design_radius)

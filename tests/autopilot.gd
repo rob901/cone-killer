@@ -23,7 +23,7 @@ func drive(car: VehicleBody3D, line: PackedVector2Array) -> void:
 			_wp = k
 	max_off = maxf(max_off, best)
 	var speed: float = car.forward_speed()
-	var target := _point_along(line, pos, 3.0 + speed * 0.3)
+	var target := _point_along(line, pos, 2.0 + speed * 0.2)
 	var fwd := car.global_basis.z
 	var to := Vector3(target.x - pos.x, 0, target.y - pos.y)
 	var angle := Vector3(fwd.x, 0, fwd.z).signed_angle_to(to, Vector3.UP)

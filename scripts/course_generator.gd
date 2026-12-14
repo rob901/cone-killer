@@ -16,8 +16,12 @@ const MAX_LEG_ANGLE := 30.0
 ## Half the lot's width; corners stay at least edge_margin inside it.
 var lot_half_width := 65.0
 var edge_margin := 22.0
-## Total route length is picked from this range (metres).
-var target_length := Vector2(600, 825)
+## Total route length is picked from this range (metres), before scaling.
+var target_length := Vector2(480, 660)
+## Multiplies every length along the route (total, legs, straights), so a
+## faster car gets proportionally longer legs. course.gd sets it from the
+## car's top speed (1 = 22 m/s).
+var length_scale := 1.0
 ## Chance the route crosses to the other side at the next corner (otherwise
 ## it moves along the same side).
 var cross_chance := 0.85
@@ -50,16 +54,16 @@ func generate(seed: int) -> Dictionary:
 	rng.seed = seed
 	var max_tan := tan(deg_to_rad(MAX_LEG_ANGLE))
 	var max_x := lot_half_width - edge_margin
-	var route: Array[Vector2] = [Vector2(0, 0), Vector2(0, 38)]
-	var target := rng.randf_range(target_length.x, target_length.y)
-	var length := 38.0
+	var route: Array[Vector2] = [Vector2(0, 0), Vector2(0, 30 * length_scale)]
+	var target := rng.randf_range(target_length.x, target_length.y) * length_scale
+	var length := 30.0 * length_scale
 	var side := 1.0 if rng.randf() < 0.5 else -1.0
 
 	# Zigzag corners until there's just room left for the run home.
-	while length < target - 125.0:
+	while length < target - 100.0 * length_scale:
 		var prev: Vector2 = route[route.size() - 1]
 		var x := side * rng.randf_range(12.0, max_x)
-		var dz := maxf(absf(x - prev.x) / max_tan * rng.randf_range(1.05, 1.4), 75.0)
+		var dz := maxf(absf(x - prev.x) / max_tan * rng.randf_range(1.05, 1.4) * length_scale, 60.0 * length_scale)
 		var p := Vector2(x, prev.y + dz)
 		length += prev.distance_to(p)
 		route.append(p)
@@ -68,9 +72,9 @@ func generate(seed: int) -> Dictionary:
 
 	# Run home to the centre line, then a straight to the finish.
 	var last: Vector2 = route[route.size() - 1]
-	var home := Vector2(0, last.y + maxf(absf(last.x) / max_tan * 1.2, 62.0))
+	var home := Vector2(0, last.y + maxf(absf(last.x) / max_tan * 1.2, 50.0 * length_scale))
 	route.append(home)
-	route.append(home + Vector2(0, 25))
+	route.append(home + Vector2(0, 20 * length_scale))
 
 	# Every leg between the start and finish straights gets elements.
 	var legs: Array[Dictionary] = []
