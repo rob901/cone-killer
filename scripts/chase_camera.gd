@@ -9,17 +9,16 @@ extends Camera3D
 @export var look_ahead := 6.0
 ## Higher = camera swings round to the car's heading faster.
 @export var heading_sharpness := 4.0
-## Corner view: the camera turns toward the side the driver steers, showing
-## more of the world that way. At `turn_view_full_input` steering (and beyond)
-## it turns by `turn_view_share` of the screen's width; none when straight.
+## Corner view: the camera turns by the same angle as the car's front wheels,
+## showing more of the world on the side the car is turning toward. Capped at
+## `turn_view_share` of the screen's width; none when the wheels are straight.
 @export var turn_view_share := 0.15
-@export var turn_view_full_input := 0.5
-## Higher = the view follows steering changes faster.
-@export var turn_view_sharpness := 8.0
+## Higher = the view tracks the wheels more tightly (only smooths frame steps).
+@export var turn_view_sharpness := 20.0
 
 var _target: Node3D
 var _heading := Vector3.BACK
-var _turn_view := 0.0  # -1..1 share of the full corner view (right positive)
+var _turn_view := 0.0  # radians, positive = left (same sign as wheel steering)
 
 
 func _ready() -> void:
@@ -38,18 +37,18 @@ func snap() -> void:
 func _process(delta: float) -> void:
 	var t := _target.get_global_transform_interpolated()
 	_heading = _heading.lerp(_flat_forward(t), 1.0 - exp(-heading_sharpness * delta)).normalized()
-	var input: float = _target.get("driver_input") if _target.get("driver_input") != null else 0.0
-	var want := clampf(input / turn_view_full_input, -1.0, 1.0)
-	_turn_view = lerpf(_turn_view, want, 1.0 - exp(-turn_view_sharpness * delta))
+	var wheels: float = _target.get("steering") if _target.get("steering") != null else 0.0
+	var cap := turn_view_share * deg_to_rad(_horizontal_fov())
+	_turn_view = lerpf(_turn_view, clampf(wheels, -cap, cap), 1.0 - exp(-turn_view_sharpness * delta))
 	_place(t.origin)
 
 
 func _place(car_pos: Vector3) -> void:
 	global_position = car_pos - _heading * distance + Vector3.UP * height
 	look_at(car_pos + _heading * look_ahead)
-	# Turn toward the steering side by a share of the horizontal field of view.
-	# Right input turns the view right (a negative turn about the up axis).
-	global_rotate(Vector3.UP, -_turn_view * turn_view_share * deg_to_rad(_horizontal_fov()))
+	# Turn with the wheels. Positive wheel steering turns left, and so does a
+	# positive turn about the up axis, so the signs already match.
+	global_rotate(Vector3.UP, _turn_view)
 
 
 func _horizontal_fov() -> float:
