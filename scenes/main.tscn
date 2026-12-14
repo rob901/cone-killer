@@ -301,10 +301,11 @@ expand_icon = true
 visible = false
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -440.0
+offset_left = -640.0
 offset_top = 225.0
 offset_right = -40.0
 offset_bottom = 1000.0
+grow_horizontal = 0
 theme_override_styles/panel = SubResource("Style_menu")
 
 [node name="VBox" type="VBoxContainer" parent="HUD/Menu"]
