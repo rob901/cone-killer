@@ -23,7 +23,7 @@ func defaults() -> Dictionary:
 	return {
 		"cones": 5,         # how many cones
 		"speed": 0.0,       # design speed, m/s (0 = the car's top speed)
-		"steer": 0.23,      # share of full lock each peak needs at that speed
+		"steer": 0.54,      # share of full lock each peak needs at that speed
 		"swing": 2.25,      # metres the driving line passes beside each cone
 		"first_side": 1.0,  # +1 = pass the first cone on the driver's right
 	}
