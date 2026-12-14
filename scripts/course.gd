@@ -19,13 +19,24 @@ extends Node3D
 
 signal finish_crossed(body: Node3D)
 
-## Seed for the element test course: a blank lot with a single element
-## (test_element) and nothing else, for working out one element by feel.
+## Seeds for the element test courses: a blank lot with one element type
+## and nothing else, for working out each element by feel.
 const SLALOM_TEST := -1
-## Which element the test course shows: an element script (scripts/elements/).
-var test_element: Script = SlalomElement
-## Open road before the element (to reach top speed) and after it (m).
+const GATE_TEST := -2
+const SWEEPER_TEST := -3
+const LAYDOWN_TEST := -4
+const CHICAGO_TEST := -5
+const TEST_NAMES := {
+	SLALOM_TEST: "Slalom test",
+	GATE_TEST: "Gates test",
+	SWEEPER_TEST: "Sweeper test",
+	LAYDOWN_TEST: "Laydown wall test",
+	CHICAGO_TEST: "Chicago box test",
+}
+## Open road before the first element (to reach top speed), between
+## elements, and after the last (m).
 const TEST_RUN_IN := 70.0
+const TEST_GAP := 50.0
 const TEST_RUN_OUT := 60.0
 
 ## Which random course to build; 0 = pick a random seed when the scene loads.
@@ -166,11 +177,11 @@ func _ready() -> void:
 ## next seeds; course_seed ends up as the seed actually used.
 func build(seed: int) -> void:
 	_steering_limits()
-	if seed == SLALOM_TEST:
+	if TEST_NAMES.has(seed):
 		_clear()
-		_build_slalom_test()
+		_build_element_test(_test_elements(seed))
 		course_seed = seed
-		course_id = "slalom_test"
+		course_id = (TEST_NAMES[seed] as String).to_lower().replace(" ", "_")
 		return
 	for attempt in 20:
 		var s := seed + attempt
@@ -344,25 +355,56 @@ func _build_layout() -> void:
 	_finish(last, rad_to_deg(atan2(last.x - leg_start.x, last.y - leg_start.y)))
 
 
-## The element test course: a blank lot, a straight run-up, the one
-## element built by its own script, a short run-out and the finish.
-func _build_slalom_test() -> void:
-	var element: CourseElement = test_element.new()
-	element.plan(self)
-	var start := Vector2(0, TEST_RUN_IN)
-	var end := start + Vector2(0, element.length())
-	var finish := end.y + TEST_RUN_OUT
-	route = [Vector2.ZERO, Vector2(0, finish)]
-	legs = [{}]
-	corners = [{}, {}]
-	lot = Rect2(-lot_width / 2.0, -20.0, lot_width, finish + 60.0)
-	_add_ground_and_lot()
+## True for the element test course seeds.
+func is_test_course(seed := course_seed) -> bool:
+	return TEST_NAMES.has(seed)
+
+
+## The elements each test course is made of (only that element type).
+func _test_elements(seed: int) -> Array[CourseElement]:
+	match seed:
+		GATE_TEST:
+			return [GateElement.new()]
+		SWEEPER_TEST:
+			return [SweeperElement.new({"side": 1.0}), SweeperElement.new({"side": -1.0})]
+		LAYDOWN_TEST:
+			return [LaydownWallElement.new()]
+		CHICAGO_TEST:
+			return [ChicagoBoxElement.new()]
+	return [SlalomElement.new()]
+
+
+## An element test course: a blank lot, a straight run-up, the elements one
+## after another (TEST_GAP of straight between), a run-out and the finish.
+## Elements may turn, so the lot is sized round the driving line at the end.
+func _build_element_test(elements: Array[CourseElement]) -> void:
 	_add_line(Vector2(0, 1.5), 0, Color(0.68, 0.68, 0.66))
 	_line_point(Vector2.ZERO)
-	element.build(self, start, Vector2(0, 1))
+	var pos := Vector2(0, TEST_RUN_IN)
+	var dir := Vector2(0, 1)
+	for i in elements.size():
+		var element := elements[i]
+		element.plan(self)
+		if i > 0:
+			pos += dir * TEST_GAP
+		_line_point(pos)
+		element.build(self, pos, dir)
+		pos = element.end_point(pos, dir)
+		dir = element.exit_dir(dir)
+		_line_point(pos)
 	_count("element test")
-	_line_point(Vector2(0, finish))
-	_finish(Vector2(0, finish), 0.0)
+	var finish := pos + dir * TEST_RUN_OUT
+	_line_point(finish)
+	route = [Vector2.ZERO, finish]
+	legs = [{}]
+	corners = [{}, {}]
+	var box := Rect2(Vector2.ZERO, Vector2.ZERO)
+	for p in racing_line:
+		box = box.expand(p)
+	box = box.expand(finish + dir * 60.0)
+	lot = box.grow(lot_width / 2.0)
+	_add_ground_and_lot()
+	_finish(finish, rad_to_deg(atan2(dir.x, dir.y)))
 
 
 ## Car facts for element scripts.

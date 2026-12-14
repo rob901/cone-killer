@@ -33,9 +33,7 @@ func defaults() -> Dictionary:
 ## g^2 / (pi^2 A) at its peaks; set that to the car's turning radius at the
 ## design speed and steering, and solve for g.
 func _plan() -> void:
-	var v: float = params.speed if params.speed > 0.0 else course.top_speed()
-	var r: float = course.radius_at(v, params.steer)
-	spacing = PI * sqrt(params.swing * r)
+	spacing = PI * sqrt(params.swing * design_radius())
 
 
 func length() -> float:

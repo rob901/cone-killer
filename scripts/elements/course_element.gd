@@ -52,10 +52,29 @@ func length() -> float:
 
 
 ## Builds the element on `course`, starting at `start` heading `dir` (a unit
-## vector). It ends at start + dir * length(), on the same heading and
-## back on that line.
+## vector). It ends at end_point(), heading exit_dir(), back on the line.
 func build(_course: Node, _start: Vector2, _dir: Vector2) -> void:
 	pass
+
+
+## Where the element ends. Straight elements end length() ahead; elements
+## that turn (sweepers) override this and exit_dir().
+func end_point(start: Vector2, dir: Vector2) -> Vector2:
+	return start + dir * length()
+
+
+## Heading the element ends on (a unit vector).
+func exit_dir(dir: Vector2) -> Vector2:
+	return dir
+
+
+## The car's turning radius for this element's speed and steering params
+## ("speed" 0 = the car's top speed).
+func design_radius() -> float:
+	var v: float = params.get("speed", 0.0)
+	if v <= 0.0:
+		v = course.top_speed()
+	return course.radius_at(v, params.steer)
 
 
 ## Element frame -> course position.
