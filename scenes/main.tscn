@@ -304,7 +304,7 @@ anchor_right = 1.0
 offset_left = -440.0
 offset_top = 225.0
 offset_right = -40.0
-offset_bottom = 520.0
+offset_bottom = 650.0
 theme_override_styles/panel = SubResource("Style_menu")
 
 [node name="VBox" type="VBoxContainer" parent="HUD/Menu"]
@@ -319,6 +319,11 @@ text = "Reset"
 custom_minimum_size = Vector2(0, 110)
 theme_override_font_sizes/font_size = 48
 text = "New course"
+
+[node name="SlalomTestButton" type="Button" parent="HUD/Menu/VBox"]
+custom_minimum_size = Vector2(0, 110)
+theme_override_font_sizes/font_size = 48
+text = "Slalom test"
 
 [node name="Results" type="PanelContainer" parent="HUD"]
 anchor_left = 0.5

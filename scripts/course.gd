@@ -19,6 +19,12 @@ extends Node3D
 
 signal finish_crossed(body: Node3D)
 
+## Seed for the slalom test course (a straight with slalom sections at
+## different spacings, to compare by feel).
+const SLALOM_TEST := -1
+## Seconds per cone at top speed for each section of the slalom test.
+const SLALOM_TEST_TIMES := [1.6, 2.0, 2.4, 2.8, 3.2]
+
 ## Which random course to build; 0 = pick a random seed when the scene loads.
 @export var course_seed := 0
 @export var pointers_per_element := 4
@@ -157,6 +163,12 @@ func _ready() -> void:
 ## next seeds; course_seed ends up as the seed actually used.
 func build(seed: int) -> void:
 	_steering_limits()
+	if seed == SLALOM_TEST:
+		_clear()
+		_build_slalom_test()
+		course_seed = seed
+		course_id = "slalom_test"
+		return
 	for attempt in 20:
 		var s := seed + attempt
 		_clear()
@@ -329,6 +341,52 @@ func _build_layout() -> void:
 	_finish(last, rad_to_deg(atan2(last.x - leg_start.x, last.y - leg_start.y)))
 
 
+## The slalom test course: one long straight with a section per entry in
+## SLALOM_TEST_TIMES (5 cones each, spaced that many seconds apart at top
+## speed), a letter floating at the start of each, and a long run between
+## them so each is entered at top speed.
+func _build_slalom_test() -> void:
+	var run_up := 160.0
+	var between := 140.0
+	var plans := []
+	var z := run_up
+	for t in SLALOM_TEST_TIMES:
+		var g: float = t * _top_speed
+		var r := g * g / (PI * PI * slalom_swing)
+		var swing := _knot_gap(0.0, slalom_swing, r)
+		var length := swing * 2.0 + g * 4.0 + 0.5
+		plans.append({"t": t, "g": g, "z": z, "length": length})
+		z += length + between
+	var finish := z - between + 60.0
+	route = [Vector2.ZERO, Vector2(0, finish)]
+	legs = [{}]
+	corners = [{}, {}]
+	lot = Rect2(-lot_width / 2.0, -20.0, lot_width, finish + 60.0)
+	_add_ground_and_lot()
+	_add_line(Vector2(0, 1.5), 0, Color(0.68, 0.68, 0.66))
+	_line_point(Vector2.ZERO)
+	_leg_speed = 0.0
+	var at := Vector2.ZERO
+	for i in plans.size():
+		var p: Dictionary = plans[i]
+		var start := Vector2(0, p.z)
+		_leg(at, start, {})
+		var end := start + Vector2(0, p.length)
+		_leg(start, end, {"parts": [{"type": "slalom", "count": 5, "side": 1.0 if i % 2 == 0 else -1.0, "spacing": p.g}]})
+		_count("slalom")
+		var label := Label3D.new()
+		label.text = "%s  %.1f s" % [char(65 + i), p.t]
+		label.font_size = 256
+		label.pixel_size = 0.02
+		label.modulate = Color(1, 1, 1, 0.9)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.position = Vector3(-9.0, 4.0, p.z)
+		add_child(label)
+		at = end
+	_leg(at, Vector2(0, finish), {})
+	_finish(Vector2(0, finish), 0.0)
+
+
 ## Lays out the leg up to corner i and the corner itself (the type
 ## corners[i] asks for, if it fits); returns where the next leg starts.
 func _corner(i: int, leg_start: Vector2) -> Vector2:
@@ -444,7 +502,7 @@ func _leg(a: Vector2, b: Vector2, spec: Dictionary) -> void:
 		# If it doesn't fit, try it with fewer cones (down to two).
 		var part: Dictionary = spec_part.duplicate()
 		var pk := _part_knots(part, y, used, v0, knots)
-		while used + _knots_cost(pk) + _exit_gap(pk, v0, used + _knots_cost(pk)) > length and part.get("count", 0) > 2:
+		while used + _knots_cost(pk) + _exit_gap(pk, v0, used + _knots_cost(pk)) > length and part.get("count", 0) > ElementLibrary.min_count(part.type):
 			part.count -= 1
 			pk = _part_knots(part, y, used, v0, knots)
 		if used + _knots_cost(pk) + _exit_gap(pk, v0, used + _knots_cost(pk)) > length:
@@ -460,17 +518,8 @@ func _leg(a: Vector2, b: Vector2, spec: Dictionary) -> void:
 	if spec.has("parts"):
 		var filled := false
 		while true:
-			var run_len := 0
-			for j in range(knots.size() - 1, -1, -1):
-				if knots[j].cone != "slalom":
-					break
-				run_len += 1
 			var pk: Array[Dictionary] = []
-			if run_len > 0 and run_len < max_slalom_cones:
-				pk = _part_knots({"type": "slalom", "count": 1, "side": 1.0}, y, used, v0, knots)
-				if used + _knots_cost(pk) + _exit_gap(pk, v0, used + _knots_cost(pk)) > length:
-					pk = []
-			if pk.is_empty():
+			if true:
 				var r := _radius_at(_speed_after(v0, used), fill_steer)
 				var side := -signf(y) if y != 0.0 else 1.0
 				for amp in [slalom_line_offset, 2.5, 1.75, 1.0]:
@@ -548,8 +597,8 @@ func _exit_gap(knots: Array[Dictionary], v0: float, at: float) -> float:
 	if knots.is_empty():
 		return 0.0
 	var last: Dictionary = knots[knots.size() - 1]
-	if last.cone == "slalom":
-		return _knot_gap(last.y, 0.0, _radius_at(_speed_after(v0, at), slalom_steer))
+	if last.has("r"):
+		return _knot_gap(last.y, 0.0, last.r)
 	return _knot_gap(last.y, 0.0, last.get("fill_r", -1.0))
 
 
@@ -559,6 +608,12 @@ func _knots_cost(knots: Array[Dictionary]) -> float:
 	for k in knots:
 		cost += k.d
 	return cost
+
+
+## Distance between slalom cones: the sine wave whose peaks need
+## slalom_steer of full lock at top speed.
+func slalom_spacing() -> float:
+	return PI * sqrt(slalom_swing * _radius_at(_top_speed, slalom_steer))
 
 
 ## Speed (m/s) after accelerating flat out for `dist` metres from `v0`.
@@ -598,22 +653,18 @@ func _part_knots(part: Dictionary, y: float, x0: float, v0: float, before: Array
 	var gap: float = part.get("gap", 1.0)
 	match part.type:
 		"slalom":
-			# Cones in a line down the middle of the leg; the driving line is
-			# a sine wave peaking slalom_swing beside each one. Each cone is
-			# spaced for the speed the car will have there, so at
-			# slalom_steer of full lock each swing takes the same time: an
-			# even rhythm. After a slow corner the car speeds up through
-			# the slalom, so the cones spread out toward the end.
-			var carrying: bool = not before.is_empty() and before[before.size() - 1].cone == "slalom" and y != 0.0
-			var x := x0
+			# Cones in a line down the middle of the leg, all the same
+			# distance apart: slalom_spacing() (or the part's own "spacing",
+			# in metres). The driving line is a sine wave peaking
+			# slalom_swing beside each cone; it swings in to the first and
+			# out after the last along the same curve. The first cone has
+			# pointers showing the side to enter on.
+			var g: float = part.get("spacing", slalom_spacing())
+			var r := g * g / (PI * PI * slalom_swing)  # the sine wave's tightest radius
 			var prev := y
 			for i in part.count:
-				var k := {"y": side * slalom_swing, "cone": "slalom", "first": i == 0 and not carrying, "gap": 1.0}
-				var r := _radius_at(_speed_after(v0, x), slalom_steer)
-				# From the previous knot (the centre line or another element's
-				# swing), along the same gentle curve as the slalom itself.
-				k.d = _knot_gap(prev, k.y, r) * gap
-				x += k.d
+				var k := {"y": side * slalom_swing, "cone": "slalom", "first": i == 0, "gap": 1.0, "r": r}
+				k.d = _knot_gap(prev, k.y, r) if i == 0 else g
 				prev = k.y
 				out.append(k)
 				side = -side

@@ -39,6 +39,9 @@ func _ready() -> void:
 	$Menu/VBox/NewCourseButton.pressed.connect(func() -> void:
 		_menu.hide()
 		_race.new_course())
+	$Menu/VBox/SlalomTestButton.pressed.connect(func() -> void:
+		_menu.hide()
+		_race.new_course(_race.course.SLALOM_TEST))
 	_restart_button.pressed.connect(_race.restart)
 	_new_course_button.pressed.connect(func() -> void: _race.new_course())
 	_help_button.pressed.connect(_tips.show)
@@ -72,7 +75,8 @@ func _on_state_changed(state: int) -> void:
 		_countdown.hide()
 	if state == _race.State.READY:
 		_hits_label.text = ""
-		_course_label.text = "Course #%d" % _race.course.course_seed
+		var test: bool = _race.course.course_seed == _race.course.SLALOM_TEST
+		_course_label.text = "Slalom test" if test else "Course #%d" % _race.course.course_seed
 		var best: float = _race.best_time()
 		_best_label.text = "Best  %.2f" % best if best < INF else ""
 
