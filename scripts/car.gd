@@ -16,13 +16,13 @@ signal was_reset
 @export var coast_decel := 1.0
 @export_group("Turn slowdown")
 ## Steering (fraction of full turn) below which the car keeps full speed.
-@export var turn_free := 0.05
+@export var turn_free := 0.15
 ## Steering where the slowdown starts building faster...
 @export var turn_knee := 0.6
 ## ...and how hard the car slows there (m/s^2)...
-@export var knee_decel := 4.0
+@export var knee_decel := 3.0
 ## ...and at full lock.
-@export var full_lock_decel := 14.0
+@export var full_lock_decel := 10.0
 ## Speed turning slows the car toward at full lock, as a fraction of
 ## max_speed (less turn = a higher speed; turn_free or less = max_speed).
 @export var full_lock_speed := 0.4

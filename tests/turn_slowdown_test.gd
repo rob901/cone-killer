@@ -7,7 +7,7 @@ extends SceneTree
 ## finger at top speed and measures coasting (~1 m/s^2, steering centred).
 ## The cones are removed so the car has the open lot to itself.
 
-const AMOUNTS := [0.0, 0.03, 0.2, 0.4, 0.6, 0.8, 1.0]
+const AMOUNTS := [0.0, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0]
 
 var _car: VehicleBody3D
 var _t := 0.0
