@@ -51,17 +51,19 @@ signal finish_crossed(body: Node3D)
 ## Slalom cones sit this far to the open side of the leg's centre line...
 @export var slalom_cone_offset := 0.5
 ## ...and the driving line swings this far out on that side to pass them.
-@export var slalom_line_offset := 2.6
+@export var slalom_line_offset := 3.25
 ## Gates (lane change, kink, Chicago box, sweepers) are two standing cones
 ## this far apart (centre to centre); the car must pass between them.
-@export var gate_width := 4.5
+@export var gate_width := 5.6
 ## Pointer cones lying outside each gate cone, tips aimed into the gate.
 @export var gate_pointers := 1
 ## Narrowest gate (pinch gate, end of a funnel), centre to centre. The car is
 ## about 1.7 m wide (tyre to tyre).
-@export var pinch_width := 4.0
+@export var pinch_width := 5.0
 ## Closest two consecutive cones on a leg may be, even with no swing between.
 @export var min_knot_gap := 8.0
+## How far inside the driving line a turn's cones sit.
+@export var turn_cone_inset := 3.75
 
 ## Worked out from the car in _steering_limits() (metres):
 ## tightest turn the driving line may make,
@@ -479,10 +481,10 @@ func _part_knots(part: Dictionary, y: float) -> Array[Dictionary]:
 		"chicane":
 			# Lined jog: a gate just off centre, two gates held over to the
 			# other side, then back.
-			out.append({"y": -side * 1.5, "cone": "pair", "gap": 1.0})
+			out.append({"y": -side * 1.9, "cone": "pair", "gap": 1.0})
 			out.append({"y": side * part.shift, "cone": "pair", "gap": 1.0})
 			out.append({"y": side * part.shift, "cone": "pair", "gap": 1.25})
-			out.append({"y": -side * 1.5, "cone": "pair", "gap": 1.0})
+			out.append({"y": -side * 1.9, "cone": "pair", "gap": 1.0})
 		"corridor":
 			# A straight lined with gates: flat out.
 			for i in part.count:
@@ -528,7 +530,7 @@ func _turn(center: Vector2, radius: float, from_deg: float, to_deg: float) -> vo
 		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / steps))
 		var radial := Vector2(cos(a), sin(a))
 		var travel := Vector2(-radial.y, radial.x) * sweep
-		_add_element(center + radial * (radius - 3.0), radial, travel)
+		_add_element(center + radial * (radius - turn_cone_inset), radial, travel)
 	var fine := maxi(2, roundi(absf(to_deg - from_deg) / 10.0))
 	for i in fine + 1:
 		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / fine))

@@ -122,25 +122,25 @@ func _part(rng: RandomNumberGenerator) -> Dictionary:
 			part.gap = rng.randf_range(1.0, 1.25)
 		"offset_slalom":
 			part.count = rng.randi_range(3, 5)
-			part.offset = rng.randf_range(2.0, 3.5)
+			part.offset = rng.randf_range(2.5, 4.4)
 			part.gap = rng.randf_range(1.0, 1.2)
 		"lane_change":
 			part.count = rng.randi_range(2, 4)
-			part.shift = rng.randf_range(2.0, 3.5)
+			part.shift = rng.randf_range(2.5, 4.4)
 			part.gap = rng.randf_range(1.0, 1.2)
 		"chicago_box":
 			part.gap = rng.randf_range(1.0, 1.1)
 		"kink":
-			part.shift = rng.randf_range(2.0, 4.0)
+			part.shift = rng.randf_range(2.5, 5.0)
 		"chicane":
-			part.shift = rng.randf_range(3.0, 4.5)
+			part.shift = rng.randf_range(3.75, 5.6)
 		"corridor":
 			part.count = rng.randi_range(3, 5)
-			part.shift = rng.randf_range(0.0, 2.5)
+			part.shift = rng.randf_range(0.0, 3.1)
 		"funnel":
-			part.shift = rng.randf_range(0.0, 2.0)
+			part.shift = rng.randf_range(0.0, 2.5)
 		"pinch":
-			part.shift = rng.randf_range(0.0, 1.5)
+			part.shift = rng.randf_range(0.0, 1.9)
 	return part
 
 
