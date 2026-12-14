@@ -110,7 +110,7 @@ func _summary() -> void:
 	var burn: float = _speeds[0] / base
 	var perf: float = _speeds[1] / base
 	print("RATIOS vs normal: burnout %.2f (expect ~0.75), perfect %.2f (expect ~1.25)" % [burn, perf])
-	print("AFTER LIFT + PRESS AGAIN: multiplier %.2f (expect 1.00), accel %.1f m/s^2 (normal ~11.4)" % [_relift_mult, _relift_rate])
+	print("AFTER LIFT + PRESS AGAIN: multiplier %.2f (expect 1.00), accel %.1f m/s^2 (normal ~12.7)" % [_relift_mult, _relift_rate])
 	_ok = _ok and absf(burn - 0.75) < 0.05 and absf(perf - 1.25) < 0.05 and is_equal_approx(_relift_mult, 1.0)
 	print("LAUNCH TEST: %s" % ("PASS" if _ok else "FAIL"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_save.cfg"))

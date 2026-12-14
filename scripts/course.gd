@@ -73,7 +73,7 @@ var min_slalom_gap := 20.0
 ## and the straight needed to swing out from the centre line to the first
 ## slalom cone (and back in after the last).
 var weave_in := 14.0
-var _top_speed := 33.5
+var _top_speed := 38.0
 
 ## Key for this course's saved best time (one per seed).
 var course_id := ""
@@ -145,7 +145,7 @@ func build(seed: int) -> void:
 ## over a distance d (half a cosine, height A) has tightest radius
 ## 2 d^2 / (pi^2 A). Setting those equal to design_radius gives the minimums.
 func _steering_limits() -> void:
-	var speed := 33.5
+	var speed := 38.0
 	var grip := 25.0
 	var slowest_radius := 4.0
 	var car := get_node_or_null(car_path)

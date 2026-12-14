@@ -9,9 +9,9 @@ extends VehicleBody3D
 signal was_reset
 
 ## Top speed in metres per second.
-@export var max_speed := 33.5
-## Engine force per rear wheel while the throttle is held (2 x 600 / 100 kg ~ 12 m/s^2).
-@export var accel_force := 600.0
+@export var max_speed := 38.0
+## Engine force per rear wheel while accelerating (2 x 680 / 100 kg ~ 13.6 m/s^2).
+@export var accel_force := 680.0
 ## How fast the car slows with the finger lifted (m/s^2).
 @export var coast_decel := 1.0
 @export_group("Turn slowdown")
