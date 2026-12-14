@@ -25,7 +25,7 @@ signal finish_crossed(body: Node3D)
 ## Pointer cones count as hits too (autocross rule: any cone hit costs time).
 @export var penalize_pointers := true
 @export var cone_mass := 1.5
-## 1.0 = half real-cone size, matching the half-scale car.
+## Cone size (1.0 = half a real cone); kept large so pointer direction reads at speed.
 @export var cone_scale := 2.6
 ## Width of the paved lot; its length is sized to each course.
 @export var lot_width := 130.0
@@ -58,8 +58,8 @@ signal finish_crossed(body: Node3D)
 ## Pointer cones lying outside each gate cone, tips aimed into the gate.
 @export var gate_pointers := 1
 ## Narrowest gate (pinch gate, end of a funnel), centre to centre. The car is
-## about 1.3 m wide.
-@export var pinch_width := 3.6
+## about 1.7 m wide (tyre to tyre).
+@export var pinch_width := 4.0
 ## Closest two consecutive cones on a leg may be, even with no swing between.
 @export var min_knot_gap := 8.0
 

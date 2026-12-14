@@ -130,7 +130,7 @@ directional_shadow_max_distance = 40.0
 script = ExtResource("1_course")
 
 [node name="Car" parent="." instance=ExtResource("2_car")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.39, 0)
 
 [node name="ChaseCamera" type="Camera3D" parent="."]
 physics_interpolation_mode = 2
