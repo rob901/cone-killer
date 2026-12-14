@@ -21,12 +21,12 @@ signal finish_crossed(body: Node3D)
 ## Which random course to build; 0 = pick a random seed when the scene loads.
 @export var course_seed := 0
 @export var pointers_per_element := 4
-@export var pointer_spacing := 1.5
+@export var pointer_spacing := 1.9
 ## Pointer cones count as hits too (autocross rule: any cone hit costs time).
 @export var penalize_pointers := true
 @export var cone_mass := 1.5
 ## 1.0 = half real-cone size, matching the half-scale car.
-@export var cone_scale := 1.4
+@export var cone_scale := 1.8
 ## Width of the paved lot; its length is sized to each course.
 @export var lot_width := 130.0
 ## Radius of the driving line through each corner of the zigzag.
@@ -141,7 +141,7 @@ func build(seed: int) -> void:
 ## over a distance d (half a cosine, height A) has tightest radius
 ## 2 d^2 / (pi^2 A). Setting those equal to design_radius gives the minimums.
 func _steering_limits() -> void:
-	var speed := 22.0
+	var speed := 27.5
 	var grip := 25.0
 	var slowest_radius := 4.0
 	var car := get_node_or_null(car_path)

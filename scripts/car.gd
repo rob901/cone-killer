@@ -9,7 +9,7 @@ extends VehicleBody3D
 signal was_reset
 
 ## Top speed in metres per second.
-@export var max_speed := 22.0
+@export var max_speed := 27.5
 ## Engine force per rear wheel while the throttle is held (2 x 600 / 100 kg ~ 12 m/s^2).
 @export var accel_force := 600.0
 ## How fast the car slows with the finger lifted (m/s^2).

@@ -30,7 +30,8 @@ func drive(car: VehicleBody3D, line: PackedVector2Array) -> void:
 	car.input_override = true
 	# Positive angle = target toward +X of heading = screen-left = negative input.
 	car.override_steer = clampf(-angle * 3.0, -1.0, 1.0)
-	car.override_throttle = speed < (18.0 if absf(angle) < 0.15 else 11.0)
+	# Holds back a little below top speed, more in sharp turns.
+	car.override_throttle = speed < car.max_speed * (0.82 if absf(angle) < 0.15 else 0.5)
 
 
 func _point_along(line: PackedVector2Array, pos: Vector2, dist: float) -> Vector2:
